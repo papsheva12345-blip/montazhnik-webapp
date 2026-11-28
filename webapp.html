@@ -822,7 +822,8 @@
       <span id="fileHint">Вертикальное 9:16 или горизонтальное 16:9, MP4 или MOV, до 500 МБ</span>
     </label>
     <input type="file" id="videoInput" accept="video/*" hidden>
-    <button type="button" id="photoOpen" hidden>＋ Добавить свои фото</button>
+    <button type="button" id="photoOpen" aria-describedby="photoOpenHint" hidden>＋ Добавить свои фото</button>
+    <div class="hint" id="photoOpenHint" hidden>Сначала выберите видео для вставок.</div>
   </div>
 
   <dialog class="photo-editor" id="photoEditor" aria-labelledby="photoTitle">
@@ -1374,6 +1375,7 @@
   const videoInput = document.getElementById('videoInput');
   let uploading = false;
   let supportsPhotoInserts = false;
+  let openPhotosAfterVideoSelection = false;
   const photoInserts = [];
 
   const photoOpen = document.getElementById('photoOpen');
@@ -1488,9 +1490,7 @@
     photoPicker.click();
   }
 
-  photoOpen.onclick = () => {
-    const file = chosenFile();
-    if (!file || uploading) return;
+  function openPhotoEditor(file) {
     if (!photoVideoUrl) {
       photoVideoUrl = URL.createObjectURL(file);
       photoVideo.src = photoVideoUrl;
@@ -1498,6 +1498,16 @@
     }
     photoEditor.showModal();
     refreshPhotoList();
+  }
+  photoOpen.onclick = () => {
+    if (uploading) return;
+    const file = chosenFile();
+    if (file) {
+      openPhotoEditor(file);
+    } else {
+      openPhotosAfterVideoSelection = true;
+      videoInput.click();
+    }
   };
   document.getElementById('photoBack').onclick = photoDone.onclick = () => {
     if (!importingPhoto) photoEditor.close();
@@ -1581,7 +1591,8 @@
 
   function updateUploadUi() {
     const file = chosenFile();
-    photoOpen.hidden = !file || !supportsPhotoInserts;
+    photoOpen.hidden = !supportsPhotoInserts;
+    document.getElementById('photoOpenHint').hidden = !supportsPhotoInserts || Boolean(file);
     document.getElementById('filePick').classList.toggle('chosen', Boolean(file));
     document.getElementById('fileName').textContent = file ? '🎬 ' + file.name : '📎 Выбрать видео';
     document.getElementById('fileHint').textContent = file
@@ -1940,6 +1951,8 @@
   if (API_URL) {
     document.getElementById('uploadSection').style.display = '';
     saveOnlyBtn.style.display = 'block';
+    document.getElementById('filePick').addEventListener('click', () => { openPhotosAfterVideoSelection = false; });
+    videoInput.addEventListener('cancel', () => { openPhotosAfterVideoSelection = false; });
     videoInput.addEventListener('change', () => {
       if (photoVideoUrl) {
         photoVideo.removeAttribute('src');
@@ -1954,13 +1967,19 @@
       refreshPhotoList();
       showStatus('');
       updateUploadUi();
+      const file = chosenFile();
+      if (openPhotosAfterVideoSelection && file) openPhotoEditor(file);
+      openPhotosAfterVideoSelection = false;
     });
     updateUploadUi();
     submitBtn.addEventListener('click', () => {
       if (uploading) return;
       const file = chosenFile();
       if (file) uploadVideo(file);
-      else videoInput.click();
+      else {
+        openPhotosAfterVideoSelection = false;
+        videoInput.click();
+      }
     });
     saveOnlyBtn.addEventListener('click', sendSettings);
   } else {
