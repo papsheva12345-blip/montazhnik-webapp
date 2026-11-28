@@ -259,6 +259,42 @@
   .file-pick.chosen { border-style: solid; background: var(--card); }
   .file-pick b { display: block; font-size: 16px; margin-bottom: 4px; }
   .file-pick span { font-size: 13px; color: var(--muted); }
+  #photoOpen { margin-top: 10px; background: var(--card); border: 1px solid var(--purple); color: var(--purple-light); }
+  .photo-editor {
+    width: 100%; height: 100%; max-width: none; max-height: none; border: 0; margin: 0;
+    padding: 16px 20px calc(20px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--white);
+  }
+  .photo-editor::backdrop { background: var(--bg); }
+  .photo-editor-inner { max-width: 540px; margin: auto; }
+  .photo-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .photo-toolbar button, .photo-small { width: auto; min-height: 40px; padding: 8px 10px; background: var(--card); }
+  .photo-stage-wrap { border-radius: 14px; overflow: hidden; background: var(--card); }
+  .photo-stage {
+    position: relative; height: min(36vh, 330px); aspect-ratio: 9 / 16; margin: auto;
+    overflow: hidden; background: var(--card);
+  }
+  .photo-stage video { width: 100%; height: 100%; object-fit: cover; transition: transform 250ms ease; transform-origin: 100% 100%; }
+  .photo-stage.with-photo video { transform: scale(.74) translate(-2%,-2%); }
+  .photo-stage.right video { transform-origin: 0 100%; }
+  .photo-stage.with-photo.right video { transform: scale(.74) translate(2%,-2%); }
+  .photo-stage img {
+    position: absolute; left: 6%; top: 10%; width: 31%; max-height: 32%; object-fit: contain;
+    border: 1px solid var(--white); border-radius: 3px; opacity: 0;
+    transform: translateX(-60%) rotate(-6deg); transition: opacity 220ms, transform 250ms ease;
+  }
+  .photo-stage.right img { left: auto; right: 6%; transform: translateX(60%) rotate(6deg); }
+  .photo-stage.with-photo img { opacity: 1; transform: rotate(-6deg); }
+  .photo-stage.with-photo.right img { transform: rotate(6deg); }
+  .photo-time { min-width: 77px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+  .photo-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .photo-controls[hidden] { display: none; }
+  .photo-controls input { flex: 1; min-width: 50px; }
+  .photo-controls .photo-small[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--purple); color: var(--purple-light); }
+  .photo-list { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .photo-list .photo-small { display: flex; align-items: center; gap: 7px; }
+  .photo-list img { width: 27px; height: 32px; border-radius: 4px; object-fit: cover; }
+  #photoStatus { min-height: 1.25em; margin: 8px 0; }
+  #photoDone { margin-top: 8px; }
   .progress { height: 8px; border-radius: 4px; background: var(--card); overflow: hidden; margin-bottom: 10px; display: none; }
   .progress div { height: 100%; width: 0; background: var(--purple-light); transition: width 0.2s; }
   .status { font-size: 14px; text-align: center; margin-bottom: 10px; display: none; }
@@ -786,7 +822,38 @@
       <span id="fileHint">Вертикальное 9:16 или горизонтальное 16:9, MP4 или MOV, до 500 МБ</span>
     </label>
     <input type="file" id="videoInput" accept="video/*" hidden>
+    <button type="button" id="photoOpen" hidden>＋ Добавить свои фото</button>
   </div>
+
+  <dialog class="photo-editor" id="photoEditor" aria-labelledby="photoTitle">
+    <div class="photo-editor-inner">
+      <div class="photo-toolbar">
+        <button type="button" id="photoBack" aria-label="Назад">‹</button>
+        <h1 id="photoTitle">Фото в ролике</h1>
+      </div>
+      <p class="subtext">Найдите момент на шкале и добавьте фото.</p>
+      <div class="photo-stage-wrap"><div id="photoStage" class="photo-stage">
+        <video id="photoVideo" playsinline preload="metadata"></video><img id="photoPreview" alt="">
+      </div></div>
+      <div class="photo-controls">
+        <button type="button" class="photo-small" id="photoPlay" aria-label="Воспроизвести">►</button>
+        <input id="photoSeek" type="range" min="0" max="0" step="0.01" aria-label="Момент вставки">
+        <output class="photo-time" id="photoTime">00:00,0</output>
+      </div>
+      <div id="photoList" class="photo-list photo-controls" aria-label="Фото и время появления"></div>
+      <div id="photoActions" class="photo-controls" hidden>
+        <button type="button" class="photo-small" id="photoLeft" aria-pressed="true">Слева</button>
+        <button type="button" class="photo-small" id="photoRight" aria-pressed="false">Справа</button>
+        <button type="button" class="photo-small" id="photoMove">На этот момент</button>
+        <button type="button" class="photo-small" id="photoReplace">Заменить</button>
+        <button type="button" class="photo-small" id="photoRemove">Убрать</button>
+      </div>
+      <button type="button" class="photo-small" id="photoAdd">＋ Добавить фото сюда</button>
+      <input id="photoPicker" type="file" accept="image/*" hidden>
+      <p class="hint" id="photoStatus" role="status"></p>
+      <button type="button" id="photoDone">Готово</button>
+    </div>
+  </dialog>
 
   <div class="smart-row" id="smartRow">
     <div class="smart-icon">✂️</div>
@@ -1306,6 +1373,194 @@
   const saveOnlyBtn = document.getElementById('saveOnlyBtn');
   const videoInput = document.getElementById('videoInput');
   let uploading = false;
+  let supportsPhotoInserts = false;
+  const photoInserts = [];
+
+  const photoOpen = document.getElementById('photoOpen');
+  const photoEditor = document.getElementById('photoEditor');
+  const photoVideo = document.getElementById('photoVideo');
+  const photoSeek = document.getElementById('photoSeek');
+  const photoPicker = document.getElementById('photoPicker');
+  const photoStatus = document.getElementById('photoStatus');
+  const photoDone = document.getElementById('photoDone');
+  const photoAdd = document.getElementById('photoAdd');
+  const photoPlay = document.getElementById('photoPlay');
+  const photoLeft = document.getElementById('photoLeft');
+  const photoRight = document.getElementById('photoRight');
+  let photoVideoUrl, selectedPhoto, pickerTarget, importingPhoto = false;
+  const MAX_PHOTO_INSERTS = 8;
+  const MAX_PHOTO_BASE64 = Math.floor(160 * 1024 / 3) * 4;
+  const PHOTO_SECONDS = 2;
+
+  function photoTime(seconds) {
+    const tenths = Math.round(seconds * 10);
+    const pad = n => String(n).padStart(2, '0');
+    return pad(Math.floor(tenths / 600)) + ':' + pad(Math.floor(tenths / 10) % 60) + ',' + tenths % 10;
+  }
+
+  function refreshPhotoPreview() {
+    const at = photoVideo.currentTime;
+    photoSeek.value = at;
+    document.getElementById('photoTime').textContent = photoTime(at);
+    const active = photoInserts.filter(photo => photo.at <= at + 0.015 && at < photo.at + PHOTO_SECONDS)
+      .reduce((latest, photo) => !latest || photo.at >= latest.at ? photo : latest, null);
+    const stage = document.getElementById('photoStage');
+    if (active) {
+      document.getElementById('photoPreview').src = active.src;
+      stage.classList.toggle('right', active.side === 'right');
+    }
+    stage.classList.toggle('with-photo', Boolean(active));
+  }
+
+  function refreshPhotoList() {
+    const list = document.getElementById('photoList');
+    list.replaceChildren();
+    [...photoInserts].sort((a, b) => a.at - b.at).forEach((photo, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'photo-small';
+      button.setAttribute('aria-pressed', String(photo === selectedPhoto));
+      button.setAttribute('aria-label', 'Фото ' + (index + 1) + ', ' + photoTime(photo.at));
+      const image = document.createElement('img');
+      image.src = photo.src;
+      image.alt = '';
+      button.append(image, photoTime(photo.at));
+      button.onclick = () => {
+        photoVideo.pause();
+        photoVideo.currentTime = photo.at;
+        selectedPhoto = photo;
+        refreshPhotoList();
+      };
+      list.appendChild(button);
+    });
+    document.getElementById('photoActions').hidden = !selectedPhoto;
+    photoLeft.setAttribute('aria-pressed', String(selectedPhoto?.side === 'left'));
+    photoRight.setAttribute('aria-pressed', String(selectedPhoto?.side === 'right'));
+    photoOpen.textContent = photoInserts.length
+      ? '＋ Добавить свои фото · ' + photoInserts.length : '＋ Добавить свои фото';
+    refreshPhotoPreview();
+  }
+
+  function photoMoment() {
+    const lastFrame = Math.max(0, photoVideo.duration - 0.05);
+    return Math.round(Math.min(lastFrame, photoVideo.currentTime) * 100) / 100;
+  }
+
+  async function preparePhoto(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = url;
+      });
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d', { alpha: false });
+      for (const maxSide of [960, 720]) {
+        const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        for (const quality of [0.84, 0.68]) {
+          const src = canvas.toDataURL('image/jpeg', quality);
+          if (!src.startsWith('data:image/jpeg;base64,')) throw new Error('Не удалось подготовить JPG');
+          if (src.split(',')[1].length <= MAX_PHOTO_BASE64) return src;
+        }
+      }
+      throw new Error('Фото слишком большое');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function pickPhoto(replace) {
+    if (importingPhoto || !Number.isFinite(photoVideo.duration) || photoVideo.duration <= 0) return;
+    photoStatus.textContent = '';
+    if (!replace && photoInserts.length >= MAX_PHOTO_INSERTS) {
+      photoStatus.textContent = 'Можно добавить до ' + MAX_PHOTO_INSERTS + ' фото на ролик.';
+      return;
+    }
+    photoVideo.pause();
+    pickerTarget = replace ? selectedPhoto : { at: photoMoment(), side: 'left' };
+    photoPicker.click();
+  }
+
+  photoOpen.onclick = () => {
+    const file = chosenFile();
+    if (!file || uploading) return;
+    if (!photoVideoUrl) {
+      photoVideoUrl = URL.createObjectURL(file);
+      photoVideo.src = photoVideoUrl;
+      photoStatus.textContent = 'Открываю видео…';
+    }
+    photoEditor.showModal();
+    refreshPhotoList();
+  };
+  document.getElementById('photoBack').onclick = photoDone.onclick = () => {
+    if (!importingPhoto) photoEditor.close();
+  };
+  photoEditor.addEventListener('cancel', e => { if (importingPhoto) e.preventDefault(); });
+  photoEditor.addEventListener('close', () => photoVideo.pause());
+  photoVideo.addEventListener('loadedmetadata', () => {
+    photoStatus.textContent = '';
+    photoSeek.max = photoVideo.duration;
+    photoAdd.disabled = photoPlay.disabled = photoSeek.disabled = false;
+    refreshPhotoPreview();
+  });
+  photoVideo.addEventListener('error', () => {
+    if (!photoVideoUrl) return;
+    photoAdd.disabled = photoPlay.disabled = photoSeek.disabled = true;
+    photoStatus.textContent = 'Этот файл не открывается для предпросмотра. Для фото попробуйте видео в MP4.';
+  });
+  photoVideo.addEventListener('timeupdate', refreshPhotoPreview);
+  photoVideo.addEventListener('seeked', refreshPhotoPreview);
+  photoVideo.addEventListener('play', () => { photoPlay.textContent = 'Ⅱ'; photoPlay.setAttribute('aria-label', 'Пауза'); });
+  photoVideo.addEventListener('pause', () => { photoPlay.textContent = '►'; photoPlay.setAttribute('aria-label', 'Воспроизвести'); });
+  photoPlay.onclick = () => {
+    if (photoVideo.paused) photoVideo.play().catch(() => { photoStatus.textContent = 'Не удалось воспроизвести видео.'; });
+    else photoVideo.pause();
+  };
+  photoSeek.oninput = () => {
+    photoVideo.pause();
+    photoVideo.currentTime = Number(photoSeek.value);
+    refreshPhotoPreview();
+  };
+  photoAdd.onclick = () => pickPhoto(false);
+  document.getElementById('photoReplace').onclick = () => pickPhoto(true);
+  photoLeft.onclick = () => { selectedPhoto.side = 'left'; refreshPhotoList(); };
+  photoRight.onclick = () => { selectedPhoto.side = 'right'; refreshPhotoList(); };
+  document.getElementById('photoMove').onclick = () => { selectedPhoto.at = photoMoment(); refreshPhotoList(); };
+  document.getElementById('photoRemove').onclick = () => {
+    photoInserts.splice(photoInserts.indexOf(selectedPhoto), 1);
+    selectedPhoto = null;
+    refreshPhotoList();
+  };
+  photoPicker.onchange = async () => {
+    const file = photoPicker.files[0];
+    photoPicker.value = '';
+    if (!file) return;
+    const target = pickerTarget;
+    const videoAtSelection = photoVideoUrl;
+    importingPhoto = photoAdd.disabled = photoDone.disabled = true;
+    photoStatus.textContent = 'Подготавливаю фото…';
+    try {
+      const src = await preparePhoto(file);
+      if (videoAtSelection !== photoVideoUrl) return;
+      target.src = src;
+      if (!photoInserts.includes(target)) photoInserts.push(target);
+      selectedPhoto = target;
+      photoVideo.currentTime = target.at;
+      photoStatus.textContent = 'Фото появится на ' + photoTime(target.at) + ' примерно на 2 секунды.';
+      refreshPhotoList();
+    } catch (e) {
+      photoStatus.textContent = 'Не удалось открыть фото. Попробуйте JPG или PNG.';
+    } finally {
+      importingPhoto = photoAdd.disabled = photoDone.disabled = false;
+    }
+  };
 
   function sendSettings() {
     saveLocal();
@@ -1326,6 +1581,7 @@
 
   function updateUploadUi() {
     const file = chosenFile();
+    photoOpen.hidden = !file || !supportsPhotoInserts;
     document.getElementById('filePick').classList.toggle('chosen', Boolean(file));
     document.getElementById('fileName').textContent = file ? '🎬 ' + file.name : '📎 Выбрать видео';
     document.getElementById('fileHint').textContent = file
@@ -1520,6 +1776,8 @@
     bar.style.width = '0';
     uploading = true;
     submitBtn.disabled = saveOnlyBtn.disabled = true;
+    photoOpen.disabled = videoInput.disabled = true;
+    const photos = photoInserts.map(({ at, side, src }) => ({ at, side, jpeg: src.split(',')[1] }));
     if (tg.enableClosingConfirmation) tg.enableClosingConfirmation();
     keepScreenOn();
     showStatus('Готовлю загрузку…');
@@ -1544,8 +1802,12 @@
     try {
       const start = await postJson('/upload/start', {
         init_data: tg.initData || '', uid: USER_ID || '', sig: USER_SIG || '',
-        settings: settings, size: file.size, parallel: true
+        settings: settings, size: file.size, parallel: true,
+        ...(photos.length ? { photo_inserts: photos } : {})
       });
+      if (photos.length && !start.photo_inserts) {
+        throw new Error('Сервер ещё не поддерживает вставку фото. Попробуйте чуть позже.');
+      }
       const uploadId = start.upload_id;
       if (start.part_size) {
         await uploadParts(uploadId, file, start.part_size, setProgress);
@@ -1591,6 +1853,7 @@
       uploading = false;
       letScreenSleep();
       submitBtn.disabled = saveOnlyBtn.disabled = false;
+      photoOpen.disabled = videoInput.disabled = false;
       if (tg.disableClosingConfirmation) tg.disableClosingConfirmation();
     }
   }
@@ -1635,6 +1898,8 @@
   // Баланс под кнопкой и на значке в меню
   if (API_URL) {
     postJson('/upload/me', authBody()).then(me => {
+      supportsPhotoInserts = me.photo_inserts === true;
+      updateUploadUi();
       const line = document.getElementById('balanceLine');
       const badge = document.getElementById('navBadge');
       if (me.subscribe) showSubGate(me.subscribe);
@@ -1675,7 +1940,21 @@
   if (API_URL) {
     document.getElementById('uploadSection').style.display = '';
     saveOnlyBtn.style.display = 'block';
-    videoInput.addEventListener('change', () => { showStatus(''); updateUploadUi(); });
+    videoInput.addEventListener('change', () => {
+      if (photoVideoUrl) {
+        photoVideo.removeAttribute('src');
+        photoVideo.load();
+        URL.revokeObjectURL(photoVideoUrl);
+        photoVideoUrl = null;
+      }
+      photoInserts.length = 0;
+      selectedPhoto = null;
+      photoSeek.max = 0;
+      photoAdd.disabled = photoPlay.disabled = photoSeek.disabled = true;
+      refreshPhotoList();
+      showStatus('');
+      updateUploadUi();
+    });
     updateUploadUi();
     submitBtn.addEventListener('click', () => {
       if (uploading) return;
