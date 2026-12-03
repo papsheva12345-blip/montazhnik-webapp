@@ -277,6 +277,7 @@
   .photo-stage.with-photo video { transform: scale(.74) translate(-2%,-2%); }
   .photo-stage.right video { transform-origin: 0 100%; }
   .photo-stage.with-photo.right video { transform: scale(.74) translate(2%,-2%); }
+  .photo-stage.with-photo.behind video { transform: none; }
   .photo-stage img {
     position: absolute; left: 6%; top: 10%; width: 31%; max-height: 32%; object-fit: contain;
     border: 1px solid var(--white); border-radius: 3px; opacity: 0;
@@ -285,6 +286,7 @@
   .photo-stage.right img { left: auto; right: 6%; transform: translateX(60%) rotate(6deg); }
   .photo-stage.with-photo img { opacity: 1; transform: rotate(-6deg); }
   .photo-stage.with-photo.right img { transform: rotate(6deg); }
+  .photo-stage.behind img { top: 8%; width: 35%; border: 0; border-radius: 0; }
   .photo-time { min-width: 77px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
   .photo-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
   .photo-controls[hidden] { display: none; }
@@ -724,7 +726,7 @@
       <div class="opt" data-value="shift">Сдвиг</div>
       <div class="opt" data-value="behind">За головой</div>
     </div>
-    <div class="hint">«Затемнение» — фон темнеет в выбранный цвет, в центре карточка с видео. «Сдвиг» — въезжает экран выбранного цвета с двумя рамками: вы и видео по смыслу с заголовком. Раскладка меняется по смыслу: видео сверху или снизу. «За головой» — фон мягко затемняется, а крупный 3D-объект и две карточки появляются за вашим силуэтом.</div>
+    <div class="hint">«Затемнение» — фон темнеет в выбранный цвет, в центре карточка с видео. «Сдвиг» — въезжает экран с двумя рамками. «За головой» — вставка слегка заходит за силуэт, а кадр с вами остаётся на месте.</div>
   </div>
 
   <div class="block tile" id="tintColorTile">
@@ -738,7 +740,7 @@
       <div class="opt" data-value="purple">Фиолетовый</div>
       <div class="opt" data-value="gold">Золотой</div>
     </div>
-    <div class="hint">Цвет фона и рамок видеокарточек. В режиме «За головой» этот цвет также используется для свечения вставки.</div>
+    <div class="hint">Цвет фона и рамок видеокарточек. В режиме «За головой» цвет используется для лёгкого затемнения исходного фона.</div>
   </div>
 
   <div class="block tile">
@@ -853,6 +855,8 @@
       </div>
       <div id="photoList" class="photo-list photo-controls" aria-label="Фото и время появления"></div>
       <div id="photoActions" class="photo-controls" hidden>
+        <button type="button" class="photo-small" id="photoBehind" aria-pressed="true">За головой</button>
+        <button type="button" class="photo-small" id="photoShift" aria-pressed="false">Сдвиг</button>
         <button type="button" class="photo-small" id="photoLeft" aria-pressed="true">Слева</button>
         <button type="button" class="photo-small" id="photoRight" aria-pressed="false">Справа</button>
         <button type="button" class="photo-small" id="photoMove">На этот момент</button>
@@ -1399,6 +1403,8 @@
   const photoPlay = document.getElementById('photoPlay');
   const photoLeft = document.getElementById('photoLeft');
   const photoRight = document.getElementById('photoRight');
+  const photoBehind = document.getElementById('photoBehind');
+  const photoShift = document.getElementById('photoShift');
   let photoVideoUrl, selectedPhoto, pickerTarget, importingPhoto = false;
   const MAX_PHOTO_INSERTS = 8;
   const MAX_PHOTO_BASE64 = Math.floor(160 * 1024 / 3) * 4;
@@ -1420,6 +1426,7 @@
     if (active) {
       document.getElementById('photoPreview').src = active.src;
       stage.classList.toggle('right', active.side === 'right');
+      stage.classList.toggle('behind', active.mode === 'behind');
     }
     stage.classList.toggle('with-photo', Boolean(active));
   }
@@ -1448,6 +1455,8 @@
     document.getElementById('photoActions').hidden = !selectedPhoto;
     photoLeft.setAttribute('aria-pressed', String(selectedPhoto?.side === 'left'));
     photoRight.setAttribute('aria-pressed', String(selectedPhoto?.side === 'right'));
+    photoBehind.setAttribute('aria-pressed', String(selectedPhoto?.mode === 'behind'));
+    photoShift.setAttribute('aria-pressed', String(selectedPhoto?.mode === 'shift'));
     photoOpen.textContent = photoInserts.length
       ? '＋ Добавить свои фото · ' + photoInserts.length : '＋ Добавить свои фото';
     refreshPhotoPreview();
@@ -1496,7 +1505,7 @@
       return;
     }
     photoVideo.pause();
-    pickerTarget = replace ? selectedPhoto : { at: photoMoment(), side: 'left' };
+    pickerTarget = replace ? selectedPhoto : { at: photoMoment(), side: 'left', mode: 'behind' };
     photoPicker.click();
   }
 
@@ -1552,6 +1561,12 @@
   document.getElementById('photoReplace').onclick = () => pickPhoto(true);
   photoLeft.onclick = () => { selectedPhoto.side = 'left'; refreshPhotoList(); };
   photoRight.onclick = () => { selectedPhoto.side = 'right'; refreshPhotoList(); };
+  photoBehind.onclick = () => {
+    selectedPhoto.mode = 'behind';
+    photoStatus.textContent = 'Край фото уйдёт за силуэт в готовом ролике.';
+    refreshPhotoList();
+  };
+  photoShift.onclick = () => { selectedPhoto.mode = 'shift'; photoStatus.textContent = ''; refreshPhotoList(); };
   document.getElementById('photoMove').onclick = () => { selectedPhoto.at = photoMoment(); refreshPhotoList(); };
   document.getElementById('photoRemove').onclick = () => {
     photoInserts.splice(photoInserts.indexOf(selectedPhoto), 1);
@@ -1798,7 +1813,7 @@
     uploading = true;
     submitBtn.disabled = saveOnlyBtn.disabled = true;
     photoOpen.disabled = videoInput.disabled = true;
-    const photos = photoInserts.map(({ at, side, src }) => ({ at, side, jpeg: src.split(',')[1] }));
+    const photos = photoInserts.map(({ at, side, mode, src }) => ({ at, side, mode, jpeg: src.split(',')[1] }));
     if (tg.enableClosingConfirmation) tg.enableClosingConfirmation();
     keepScreenOn();
     showStatus('Готовлю загрузку…');
