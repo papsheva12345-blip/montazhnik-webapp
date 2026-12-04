@@ -277,7 +277,7 @@
   .photo-stage.with-photo video { transform: scale(.74) translate(-2%,-2%); }
   .photo-stage.right video { transform-origin: 0 100%; }
   .photo-stage.with-photo.right video { transform: scale(.74) translate(2%,-2%); }
-  .photo-stage.with-photo.behind video { transform: none; }
+  .photo-stage.with-photo:is(.behind, .front, .full) video { transform: none; }
   .photo-stage img {
     position: absolute; left: 6%; top: 10%; width: 31%; max-height: 32%; object-fit: contain;
     border: 1px solid var(--white); border-radius: 3px; opacity: 0;
@@ -286,7 +286,13 @@
   .photo-stage.right img { left: auto; right: 6%; transform: translateX(60%) rotate(6deg); }
   .photo-stage.with-photo img { opacity: 1; transform: rotate(-6deg); }
   .photo-stage.with-photo.right img { transform: rotate(6deg); }
-  .photo-stage.behind img { top: 8%; width: 35%; border: 0; border-radius: 0; }
+  .photo-stage.behind img { top: 8%; width: 35%; border: 0; border-radius: 7px; }
+  .photo-stage.front img { top: 52%; border: 0; border-radius: 7px; }
+  .photo-stage.with-photo.full img { inset: 0; width: 100%; height: 100%; max-height: none;
+    object-fit: cover; transform: none; border: 0; border-radius: 0; }
+  .photo-actions > div { margin-top: 8px; }
+  .photo-actions .label { margin-bottom: 6px; }
+  .photo-actions [hidden] { display: none; }
   .photo-time { min-width: 77px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
   .photo-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
   .photo-controls[hidden] { display: none; }
@@ -848,7 +854,7 @@
         <button type="button" id="photoBack" aria-label="Назад">‹</button>
         <h1 id="photoTitle">Фото в ролике</h1>
       </div>
-      <p class="subtext">Найдите момент на шкале и добавьте фото.</p>
+      <p class="subtext">Добавьте фото из галереи. Можно выбрать момент на шкале или доверить его боту.</p>
       <div class="photo-stage-wrap"><div id="photoStage" class="photo-stage">
         <video id="photoVideo" playsinline preload="metadata"></video><img id="photoPreview" alt="">
       </div></div>
@@ -858,16 +864,35 @@
         <output class="photo-time" id="photoTime">00:00,0</output>
       </div>
       <div id="photoList" class="photo-list photo-controls" aria-label="Фото и время появления"></div>
-      <div id="photoActions" class="photo-controls" hidden>
-        <button type="button" class="photo-small" id="photoBehind" aria-pressed="true">За головой</button>
-        <button type="button" class="photo-small" id="photoShift" aria-pressed="false">Сдвиг</button>
-        <button type="button" class="photo-small" id="photoLeft" aria-pressed="true">Слева</button>
-        <button type="button" class="photo-small" id="photoRight" aria-pressed="false">Справа</button>
-        <button type="button" class="photo-small" id="photoMove">На этот момент</button>
-        <button type="button" class="photo-small" id="photoReplace">Заменить</button>
-        <button type="button" class="photo-small" id="photoRemove">Убрать</button>
+      <div id="photoActions" class="photo-actions" hidden>
+        <div class="label">Расположение</div>
+        <div id="photoModes" class="photo-controls">
+          <button type="button" class="photo-small" data-photo-mode="behind">За головой</button>
+          <button type="button" class="photo-small" data-photo-mode="front" data-photo-story hidden>Перед человеком</button>
+          <button type="button" class="photo-small" data-photo-mode="full" data-photo-story hidden>На весь экран</button>
+          <button type="button" class="photo-small" data-photo-mode="shift">Сдвиг</button>
+        </div>
+        <div id="photoSides" class="photo-controls">
+          <button type="button" class="photo-small" data-photo-side="auto" data-photo-story hidden>Сторона авто</button>
+          <button type="button" class="photo-small" data-photo-side="left">Слева</button>
+          <button type="button" class="photo-small" data-photo-side="right">Справа</button>
+        </div>
+        <div id="photoAnimation" class="photo-controls" data-photo-story hidden>
+          <button type="button" class="photo-small" data-photo-animation="smooth">Плавно</button>
+          <button type="button" class="photo-small" data-photo-animation="click">По щелчку</button>
+        </div>
+        <div class="photo-controls">
+          <button type="button" class="photo-small" id="photoAuto" data-photo-story hidden>Момент по речи</button>
+          <button type="button" class="photo-small" id="photoMove">На этот момент</button>
+        </div>
+        <div class="photo-controls">
+          <button type="button" class="photo-small" id="photoPrev" data-photo-story hidden aria-label="Передвинуть фото раньше">← Раньше</button>
+          <button type="button" class="photo-small" id="photoNext" data-photo-story hidden aria-label="Передвинуть фото позже">Позже →</button>
+          <button type="button" class="photo-small" id="photoReplace">Заменить</button>
+          <button type="button" class="photo-small" id="photoRemove">Убрать</button>
+        </div>
       </div>
-      <button type="button" class="photo-small" id="photoAdd">＋ Добавить фото сюда</button>
+      <button type="button" class="photo-small" id="photoAdd">＋ Выбрать фото</button>
       <input id="photoPicker" type="file" accept="image/*" hidden>
       <p class="hint" id="photoStatus" role="status"></p>
       <button type="button" id="photoDone">Готово</button>
@@ -1413,7 +1438,7 @@
   const saveOnlyBtn = document.getElementById('saveOnlyBtn');
   const videoInput = document.getElementById('videoInput');
   let uploading = false;
-  let supportsPhotoInserts = false;
+  let supportsPhotoInserts = false, supportsPhotoStory = false;
   let openPhotosAfterVideoSelection = false;
   const photoInserts = [];
 
@@ -1426,10 +1451,9 @@
   const photoDone = document.getElementById('photoDone');
   const photoAdd = document.getElementById('photoAdd');
   const photoPlay = document.getElementById('photoPlay');
-  const photoLeft = document.getElementById('photoLeft');
-  const photoRight = document.getElementById('photoRight');
-  const photoBehind = document.getElementById('photoBehind');
-  const photoShift = document.getElementById('photoShift');
+  const photoOptions = document.querySelectorAll('[data-photo-mode], [data-photo-side], [data-photo-animation]');
+  const photoPrev = document.getElementById('photoPrev');
+  const photoNext = document.getElementById('photoNext');
   let photoVideoUrl, selectedPhoto, pickerTarget, importingPhoto = false;
   const MAX_PHOTO_INSERTS = 8;
   const MAX_PHOTO_BASE64 = Math.floor(160 * 1024 / 3) * 4;
@@ -1445,13 +1469,14 @@
     const at = photoVideo.currentTime;
     photoSeek.value = at;
     document.getElementById('photoTime').textContent = photoTime(at);
-    const active = photoInserts.filter(photo => photo.at <= at + 0.015 && at < photo.at + PHOTO_SECONDS)
+    const active = (photoVideo.paused && selectedPhoto) || photoInserts
+      .filter(photo => photo.at !== null && photo.at <= at + 0.015 && at < photo.at + PHOTO_SECONDS)
       .reduce((latest, photo) => !latest || photo.at >= latest.at ? photo : latest, null);
     const stage = document.getElementById('photoStage');
     if (active) {
       document.getElementById('photoPreview').src = active.src;
-      stage.classList.toggle('right', active.side === 'right');
-      stage.classList.toggle('behind', active.mode === 'behind');
+      stage.classList.toggle('right', active.side === 'right' || (active.side === 'auto' && photoInserts.indexOf(active) % 2 === 1));
+      for (const mode of ['behind', 'front', 'full']) stage.classList.toggle(mode, active.mode === mode);
     }
     stage.classList.toggle('with-photo', Boolean(active));
   }
@@ -1459,29 +1484,38 @@
   function refreshPhotoList() {
     const list = document.getElementById('photoList');
     list.replaceChildren();
-    [...photoInserts].sort((a, b) => a.at - b.at).forEach((photo, index) => {
+    photoInserts.forEach((photo, index) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'photo-small';
       button.setAttribute('aria-pressed', String(photo === selectedPhoto));
-      button.setAttribute('aria-label', 'Фото ' + (index + 1) + ', ' + photoTime(photo.at));
+      const time = photo.at === null ? 'Авто' : photoTime(photo.at);
+      button.setAttribute('aria-label', 'Фото ' + (index + 1) + ', ' + time);
       const image = document.createElement('img');
       image.src = photo.src;
       image.alt = '';
-      button.append(image, photoTime(photo.at));
+      button.append(image, (index + 1) + ' · ' + time);
       button.onclick = () => {
         photoVideo.pause();
-        photoVideo.currentTime = photo.at;
+        if (photo.at !== null) photoVideo.currentTime = photo.at;
         selectedPhoto = photo;
         refreshPhotoList();
       };
       list.appendChild(button);
     });
     document.getElementById('photoActions').hidden = !selectedPhoto;
-    photoLeft.setAttribute('aria-pressed', String(selectedPhoto?.side === 'left'));
-    photoRight.setAttribute('aria-pressed', String(selectedPhoto?.side === 'right'));
-    photoBehind.setAttribute('aria-pressed', String(selectedPhoto?.mode === 'behind'));
-    photoShift.setAttribute('aria-pressed', String(selectedPhoto?.mode === 'shift'));
+    for (const option of photoOptions) {
+      const { photoMode, photoSide, photoAnimation } = option.dataset;
+      const chosen = photoMode ? photoMode === selectedPhoto?.mode : photoSide ?
+        photoSide === selectedPhoto?.side : photoAnimation === selectedPhoto?.animation;
+      option.setAttribute('aria-pressed', String(chosen));
+    }
+    const index = photoInserts.indexOf(selectedPhoto);
+    photoPrev.disabled = index < 1;
+    photoNext.disabled = index < 0 || index >= photoInserts.length - 1;
+    document.getElementById('photoSides').hidden = selectedPhoto?.mode === 'full';
+    document.getElementById('photoAnimation').hidden = !supportsPhotoStory || selectedPhoto?.mode === 'shift';
+    document.getElementById('photoAuto').hidden = !supportsPhotoStory || selectedPhoto?.mode === 'shift';
     photoOpen.textContent = photoInserts.length
       ? '＋ Добавить свои фото · ' + photoInserts.length : '＋ Добавить свои фото';
     refreshPhotoPreview();
@@ -1530,7 +1564,8 @@
       return;
     }
     photoVideo.pause();
-    pickerTarget = replace ? selectedPhoto : { at: photoMoment(), side: 'left', mode: 'behind' };
+    pickerTarget = replace ? selectedPhoto : null;
+    photoPicker.multiple = supportsPhotoStory && !replace;
     photoPicker.click();
   }
 
@@ -1584,39 +1619,85 @@
   };
   photoAdd.onclick = () => pickPhoto(false);
   document.getElementById('photoReplace').onclick = () => pickPhoto(true);
-  photoLeft.onclick = () => { selectedPhoto.side = 'left'; refreshPhotoList(); };
-  photoRight.onclick = () => { selectedPhoto.side = 'right'; refreshPhotoList(); };
-  photoBehind.onclick = () => {
-    selectedPhoto.mode = 'behind';
-    photoStatus.textContent = 'Край фото уйдёт за силуэт в готовом ролике.';
+  for (const option of photoOptions) {
+    option.onclick = () => {
+      const { photoMode, photoSide, photoAnimation } = option.dataset;
+      if (photoMode) {
+        selectedPhoto.mode = photoMode;
+        if (photoMode === 'shift') {
+          selectedPhoto.at ??= photoMoment();
+          if (selectedPhoto.side === 'auto') selectedPhoto.side = 'left';
+          selectedPhoto.animation = 'smooth';
+        }
+        photoStatus.textContent = photoMode === 'behind' ? 'За силуэтом фото будет видно в готовом ролике.' : '';
+      }
+      if (photoSide) selectedPhoto.side = photoSide;
+      if (photoAnimation) {
+        selectedPhoto.animation = photoAnimation;
+        photoStatus.textContent = photoAnimation === 'click' ? 'Звук щелчка добавится автоматически.' : '';
+      }
+      refreshPhotoList();
+    };
+  }
+  function reorderPhoto(direction) {
+    const index = photoInserts.indexOf(selectedPhoto);
+    const other = photoInserts[index + direction];
+    if (!other) return;
+    if (selectedPhoto.mode !== 'shift' && other.mode !== 'shift' ||
+        selectedPhoto.at !== null && other.at !== null) {
+      [selectedPhoto.at, other.at] = [other.at, selectedPhoto.at];
+    } else {
+      photoStatus.textContent = 'Укажите момент на шкале для обоих фото, чтобы поменять их местами.';
+      return;
+    }
+    [photoInserts[index], photoInserts[index + direction]] = [other, selectedPhoto];
+    refreshPhotoList();
+  }
+  photoPrev.onclick = () => reorderPhoto(-1);
+  photoNext.onclick = () => reorderPhoto(1);
+  document.getElementById('photoAuto').onclick = () => { selectedPhoto.at = null; refreshPhotoList(); };
+  document.getElementById('photoMove').onclick = () => {
+    selectedPhoto.at = photoMoment();
+    if (photoInserts.every(photo => photo.at !== null)) photoInserts.sort((a, b) => a.at - b.at);
     refreshPhotoList();
   };
-  photoShift.onclick = () => { selectedPhoto.mode = 'shift'; photoStatus.textContent = ''; refreshPhotoList(); };
-  document.getElementById('photoMove').onclick = () => { selectedPhoto.at = photoMoment(); refreshPhotoList(); };
   document.getElementById('photoRemove').onclick = () => {
     photoInserts.splice(photoInserts.indexOf(selectedPhoto), 1);
     selectedPhoto = null;
     refreshPhotoList();
   };
   photoPicker.onchange = async () => {
-    const file = photoPicker.files[0];
+    const files = Array.from(photoPicker.files);
     photoPicker.value = '';
-    if (!file) return;
+    if (!files.length) return;
     const target = pickerTarget;
     const videoAtSelection = photoVideoUrl;
+    const limit = target ? 1 : MAX_PHOTO_INSERTS - photoInserts.length;
+    let added = 0;
     importingPhoto = photoAdd.disabled = photoDone.disabled = true;
     photoStatus.textContent = 'Подготавливаю фото…';
     try {
-      const src = await preparePhoto(file);
-      if (videoAtSelection !== photoVideoUrl) return;
-      target.src = src;
-      if (!photoInserts.includes(target)) photoInserts.push(target);
-      selectedPhoto = target;
-      photoVideo.currentTime = target.at;
-      photoStatus.textContent = 'Фото появится на ' + photoTime(target.at) + ' примерно на 2 секунды.';
+      for (const file of files.slice(0, limit)) {
+        let src;
+        try { src = await preparePhoto(file); } catch (e) { continue; }
+        if (videoAtSelection !== photoVideoUrl) return;
+        const photo = target || {
+          at: supportsPhotoStory ? null : photoMoment(),
+          side: supportsPhotoStory ? 'auto' : 'left',
+          mode: 'behind',
+          animation: files.length > 1 ? 'click' : 'smooth'
+        };
+        photo.src = src;
+        if (!target) photoInserts.push(photo);
+        if (!added) selectedPhoto = photo;
+        added++;
+      }
+      if (photoInserts.every(photo => photo.at !== null)) photoInserts.sort((a, b) => a.at - b.at);
+      photoStatus.textContent = added === 0 ? 'Не удалось открыть фото. Попробуйте JPG или PNG.' :
+        files.length > limit ? 'Можно добавить до ' + MAX_PHOTO_INSERTS + ' фото на ролик.' :
+        added !== files.length ? 'Часть фото не открылась. Попробуйте JPG или PNG.' :
+        (supportsPhotoStory ? 'Нажмите на фото, чтобы настроить его появление.' : '');
       refreshPhotoList();
-    } catch (e) {
-      photoStatus.textContent = 'Не удалось открыть фото. Попробуйте JPG или PNG.';
     } finally {
       importingPhoto = photoAdd.disabled = photoDone.disabled = false;
     }
@@ -1838,7 +1919,7 @@
     uploading = true;
     submitBtn.disabled = saveOnlyBtn.disabled = true;
     photoOpen.disabled = videoInput.disabled = true;
-    const photos = photoInserts.map(({ at, side, mode, src }) => ({ at, side, mode, jpeg: src.split(',')[1] }));
+    const photos = photoInserts.map(({ at, side, mode, animation, src }) => ({ at, side, mode, animation, jpeg: src.split(',')[1] }));
     if (tg.enableClosingConfirmation) tg.enableClosingConfirmation();
     keepScreenOn();
     showStatus('Готовлю загрузку…');
@@ -1960,6 +2041,8 @@
   if (API_URL) {
     postJson('/upload/me', authBody()).then(me => {
       supportsPhotoInserts = me.photo_inserts === true;
+      supportsPhotoStory = me.photo_story === true;
+      for (const control of document.querySelectorAll('[data-photo-story]')) control.hidden = !supportsPhotoStory;
       updateUploadUi();
       const line = document.getElementById('balanceLine');
       const badge = document.getElementById('navBadge');
