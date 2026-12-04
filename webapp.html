@@ -754,9 +754,9 @@
     <span class="label">Расположение 3D</span>
     <div class="options" data-group="three_d_position">
       <div class="opt" data-value="behind">За головой</div>
-      <div class="opt" data-value="bottom">Внизу</div>
+      <div class="opt" data-value="shift">Сдвиг</div>
     </div>
-    <div class="hint">«За головой» — часть 3D-объекта прячется за силуэтом. «Внизу» — объект появляется в нижней части кадра, рядом с субтитрами.</div>
+    <div class="hint">«За головой» — часть 3D-объекта прячется за силуэтом. «Сдвиг» — разговорное видео сдвигается в прямоугольник, 3D-объект появляется сбоку, фон плавно затемняется.</div>
   </div>
 
   <div class="block tile" id="tintColorTile">
@@ -1055,7 +1055,8 @@
   if (!['few', 'medium', 'many'].includes(settings.video_cards)) settings.video_cards = false;
   if (settings.video_cards) settings.three_d_inserts = false;
   if (!['tint', 'shift'].includes(settings.vcard_style)) settings.vcard_style = 'tint';
-  if (!['behind', 'bottom'].includes(settings.three_d_position)) settings.three_d_position = 'behind';
+  if (settings.three_d_position === 'bottom') settings.three_d_position = 'shift';
+  if (!['behind', 'shift'].includes(settings.three_d_position)) settings.three_d_position = 'behind';
 
   function setOption(key, value) {
     settings[key] = value === 'true' ? true : value === 'false' ? false : value;
