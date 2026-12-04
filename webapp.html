@@ -303,7 +303,7 @@
   button:disabled { opacity: 0.6; }
 
   /* Плитки настроек: нажатие меняет значение по кругу, «?» открывает описание */
-  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 24px; }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 24px; }
   .tile {
     position: relative; margin: 0; padding: 14px 14px 12px; min-height: 92px;
     border-radius: 18px; background: var(--card); border: 1px solid #262D3F;
@@ -311,7 +311,7 @@
     user-select: none; -webkit-tap-highlight-color: transparent; transition: transform 0.1s;
   }
   .tile:active { transform: scale(0.97); }
-  .tile .label { margin: 0 26px 0 0; font-size: 14px; line-height: 1.25; }
+  .tile .label { margin: 0 26px 0 0; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
   .tile .options, .tile .hint { display: none; }
   .tile-value { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; color: var(--white); margin-top: 14px; }
   .tile-value .arrows { color: var(--muted); font-size: 16px; }
@@ -322,6 +322,7 @@
     border: 1.5px solid #4B5368; color: var(--muted); font-size: 13px; font-weight: 600;
     display: flex; align-items: center; justify-content: center;
   }
+  button.help { padding: 0; background: transparent; }
   /* Окошко-описание снизу */
   .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 50; display: none; }
   .sheet {
@@ -333,6 +334,9 @@
   .sheet h3 { margin: 0 0 10px; font-size: 18px; }
   .sheet p { margin: 0 0 18px; font-size: 15px; line-height: 1.45; color: #D1D5DB; white-space: pre-line; }
   .sheet { max-height: 88vh; overflow-y: auto; }
+  .sheet-example { display: block; width: 100%; max-width: 520px; max-height: 36vh;
+    height: auto; object-fit: contain; border-radius: 14px; margin: 0 auto 16px; }
+  .sheet-example[hidden] { display: none; }
   .h2-help { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .req-link { font-size: 14px; font-weight: 500; color: var(--muted); cursor: pointer;
     border-bottom: 1px dashed #4B5368; padding-bottom: 2px; }
@@ -877,7 +881,8 @@
 Выключите, если присылаете уже готовый, смонтированный ролик — монтаж и тайминг не тронем, только подчистим «эээ» и слова-паразиты из звука и субтитров.</div>
 
   <div class="sheet-bg" id="sheetBg"></div>
-  <div class="sheet" id="sheet"><div class="grab"></div><div id="sheetExtra"></div><h3 id="sheetTitle"></h3><p id="sheetText"></p>
+  <div class="sheet" id="sheet"><div class="grab"></div><div id="sheetExtra"></div>
+    <img class="sheet-example" id="sheetExample" width="840" height="420" alt="" hidden><h3 id="sheetTitle"></h3><p id="sheetText"></p>
     <button id="sheetOk">Понятно</button></div>
 
   <div class="footer">
@@ -1292,10 +1297,25 @@
 
   // --- Плитки ---
   const sheet = document.getElementById('sheet'), sheetBg = document.getElementById('sheetBg');
-  function openSheet(title, text, extraHtml) {
+  const sheetExample = document.getElementById('sheetExample');
+  const SHEET_EXAMPLES = {
+    plates: { file: 'plates.webp', alt: 'Что умеет бот? «Монтирует ролики» на цветной плашке поверх видео.' },
+    video_cards: { file: 'video.webp', alt: 'Пример видеомонтажа: кадр с камерой появляется за ведущей.' },
+    three_d_inserts: { file: 'three-d.webp', alt: 'Пример 3D-монтажа: объёмный мозг нейросети появляется за головой ведущей.' }
+  };
+  sheetExample.addEventListener('error', () => { sheetExample.hidden = true; });
+  function openSheet(title, text, { example, extraHtml } = {}) {
     document.getElementById('sheetTitle').textContent = title;
     document.getElementById('sheetText').textContent = text;
     document.getElementById('sheetExtra').innerHTML = extraHtml || '';
+    sheetExample.hidden = !example;
+    if (example) {
+      sheetExample.alt = example.alt;
+      sheetExample.src = 'help-examples/' + example.file;
+    } else {
+      sheetExample.removeAttribute('src');
+    }
+    sheet.scrollTop = 0;
     sheetBg.style.display = 'block';
     requestAnimationFrame(() => sheet.classList.add('open'));
   }
@@ -1323,17 +1343,22 @@
     value.className = 'tile-value';
     value.innerHTML = unavailable ? '<span></span>' : '<span></span><span class="arrows">↔</span>';
     tile.appendChild(value);
-    const help = document.createElement('div');
+    const help = document.createElement('button');
+    help.type = 'button';
     help.className = 'help';
     help.textContent = '?';
+    help.setAttribute('aria-label', 'О настройке «' + label + '»');
     tile.appendChild(help);
     help.addEventListener('click', e => {
       e.stopPropagation();
       const text = hintEl ? hintEl.textContent : '';
-      openSheet(label, unavailable || text || 'Варианты: ' + items.map(i => i.textContent).join(', ') + '.');
+      openSheet(label, unavailable || text || 'Варианты: ' + items.map(i => i.textContent).join(', ') + '.', {
+        example: SHEET_EXAMPLES[key]
+      });
     });
     if (unavailable) {
       tile.addEventListener('keydown', e => {
+        if (e.target !== tile) return;
         if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault();
         tile.click();
@@ -1892,7 +1917,7 @@
     + '📦 Размер — не больше ' + MAX_VIDEO_MB + ' МБ. Если файл больше, снимайте в 1080p вместо 4K или сожмите видео перед загрузкой.\n\n'
     + '❌ Не подойдёт видео без вашей речи (танцы, тренировки, природа) — монтаж работает именно с разговорной речью.\n\n'
     + '📱 Готовый ролик всегда вертикальный (9:16) в Full HD — под Reels и Shorts. Горизонтальное видео тоже подойдёт: кадрируем его под вертикаль.',
-    VIDEO_CARD));
+    { extraHtml: VIDEO_CARD }));
 
   // Умная нарезка: переключатель в строке, «?» — описание
   const smartSwitch = document.getElementById('smartSwitch');
