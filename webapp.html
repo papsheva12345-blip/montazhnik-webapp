@@ -293,6 +293,11 @@
   .photo-actions > div { margin-top: 8px; }
   .photo-actions .label { margin-bottom: 6px; }
   .photo-actions [hidden] { display: none; }
+  .photo-cue { display: block; margin: 8px 0; color: var(--muted); font-size: 13px; }
+  .photo-cue input { display: block; width: 100%; margin-top: 6px; padding: 10px 12px;
+    background: var(--card); color: var(--white); border: 1px solid #262D3F; border-radius: 12px;
+    font: inherit; font-size: 16px; }
+
   .photo-time { min-width: 77px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
   .photo-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
   .photo-controls[hidden] { display: none; }
@@ -900,6 +905,11 @@
           <button type="button" class="photo-small" id="photoAuto" data-photo-story hidden>Момент по речи</button>
           <button type="button" class="photo-small" id="photoMove">На этот момент</button>
         </div>
+        <label id="photoCueRow" class="photo-cue" hidden>
+          Слово или фраза из видео
+          <input id="photoCue" type="text" maxlength="80" placeholder="Например, фотосессии" aria-describedby="photoCueHint">
+          <span id="photoCueHint">Если фраза не распознана, бот подберёт момент автоматически.</span>
+        </label>
         <div class="photo-controls">
           <button type="button" class="photo-small" id="photoPrev" data-photo-story hidden aria-label="Передвинуть фото раньше">← Раньше</button>
           <button type="button" class="photo-small" id="photoNext" data-photo-story hidden aria-label="Передвинуть фото позже">Позже →</button>
@@ -1356,7 +1366,7 @@
   const SHEET_EXAMPLES = {
     plates: { file: 'plates.webp', alt: 'Что умеет бот? «Монтирует ролики» на цветной плашке поверх видео.' },
     video_cards: { file: 'video.webp', alt: 'Пример видеокарточки на затемнённом кадре.' },
-    three_d_inserts: { file: 'three-d.webp', alt: 'Пример 3D-монтажа: объёмный мозг нейросети появляется за головой ведущей.' }
+    three_d_inserts: { file: 'three-d.webp', alt: 'Пример 3D-сцены за головой: объёмная кинокамера и две карточки.' }
   };
   const THREE_D_LIBRARY = [
     ['editing', 'Видеомонтаж'], ['brain', 'Нейросеть'], ['chatgpt', 'ChatGPT'], ['camera', 'Камера'],
@@ -1472,7 +1482,7 @@
   const saveOnlyBtn = document.getElementById('saveOnlyBtn');
   const videoInput = document.getElementById('videoInput');
   let uploading = false;
-  let supportsPhotoInserts = false, supportsPhotoStory = false;
+  let supportsPhotoInserts = false, supportsPhotoStory = false, supportsPhotoCues = false;
   let openPhotosAfterVideoSelection = false;
   const photoInserts = [];
 
@@ -1486,6 +1496,7 @@
   const photoAdd = document.getElementById('photoAdd');
   const photoPlay = document.getElementById('photoPlay');
   const photoOptions = document.querySelectorAll('[data-photo-mode], [data-photo-side], [data-photo-animation]');
+  const photoCue = document.getElementById('photoCue');
   const photoPrev = document.getElementById('photoPrev');
   const photoNext = document.getElementById('photoNext');
   let photoVideoUrl, selectedPhoto, pickerTarget, importingPhoto = false;
@@ -1550,6 +1561,8 @@
     document.getElementById('photoSides').hidden = selectedPhoto?.mode === 'full';
     document.getElementById('photoAnimation').hidden = !supportsPhotoStory || selectedPhoto?.mode === 'shift';
     document.getElementById('photoAuto').hidden = !supportsPhotoStory || selectedPhoto?.mode === 'shift';
+    document.getElementById('photoCueRow').hidden = !supportsPhotoCues || selectedPhoto?.at !== null;
+    photoCue.value = selectedPhoto?.cue || '';
     photoOpen.textContent = photoInserts.length
       ? '＋ Добавить свои фото · ' + photoInserts.length : '＋ Добавить свои фото';
     refreshPhotoPreview();
@@ -1689,6 +1702,7 @@
   }
   photoPrev.onclick = () => reorderPhoto(-1);
   photoNext.onclick = () => reorderPhoto(1);
+  photoCue.addEventListener('input', () => { if (selectedPhoto) selectedPhoto.cue = photoCue.value; });
   document.getElementById('photoAuto').onclick = () => { selectedPhoto.at = null; refreshPhotoList(); };
   document.getElementById('photoMove').onclick = () => {
     selectedPhoto.at = photoMoment();
@@ -1987,7 +2001,10 @@
     }
 
     try {
-      const photos = photoInserts.map(({ at, side, mode, animation, src }) => ({ at, side, mode, animation, jpeg: src.split(',')[1] }));
+      const photos = photoInserts.map(({ at, side, mode, animation, cue, src }) => ({
+        at, side, mode, animation, jpeg: src.split(',')[1],
+        ...(supportsPhotoCues && at === null && cue?.trim() ? { cue: cue.trim() } : {})
+      }));
       try { tg.enableClosingConfirmation?.(); } catch (e) {}
       keepScreenOn();
       showStatus('Готовлю загрузку…');
@@ -2097,6 +2114,7 @@
     postJson('/upload/me', authBody()).then(me => {
       supportsPhotoInserts = me.photo_inserts === true;
       supportsPhotoStory = me.photo_story === true;
+      supportsPhotoCues = me.photo_cues === true;
       for (const control of document.querySelectorAll('[data-photo-story]')) control.hidden = !supportsPhotoStory;
       updateUploadUi();
       const line = document.getElementById('balanceLine');
