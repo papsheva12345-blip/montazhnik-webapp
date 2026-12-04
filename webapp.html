@@ -345,6 +345,13 @@
   .sheet-example { display: block; width: 100%; max-width: 520px; max-height: 36vh;
     height: auto; object-fit: contain; border-radius: 14px; margin: 0 auto 16px; }
   .sheet-example[hidden] { display: none; }
+  .insert-library { margin: 0 0 16px; }
+  .insert-library summary { cursor: pointer; color: var(--purple-light); }
+  .insert-library ul { list-style: none; padding: 0; margin: 10px 0 0;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 8px; }
+  .insert-library li { background: var(--card); border-radius: 10px; padding: 6px 3px;
+    text-align: center; font-size: 11px; overflow-wrap: anywhere; }
+  .insert-library img { width: 48px; height: 48px; display: block; margin: 0 auto 4px; object-fit: contain; }
   .h2-help { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .req-link { font-size: 14px; font-weight: 500; color: var(--muted); cursor: pointer;
     border-bottom: 1px dashed #4B5368; padding-bottom: 2px; }
@@ -717,7 +724,7 @@
       <div class="opt" data-value="few">Мало</div>
       <div class="opt" data-value="false">Нет</div>
     </div>
-    <div class="hint">Короткие видео по смыслу речи. Бот чередует их с 3D-вставками, когда включены оба эффекта. Если подходящее видео не нашлось, этот момент пропускается.</div>
+    <div class="hint">Короткие видео по смыслу речи. Когда выбираете «Видеокарточки», 3D-вставки выключаются. Выберите оформление «Сдвиг» или «Затемнение».</div>
   </div>
 
   <div class="block tile">
@@ -726,7 +733,7 @@
       <div class="opt" data-value="true">Да</div>
       <div class="opt" data-value="false">Нет</div>
     </div>
-    <div class="hint">Объёмные изображения появляются на произнесённых словах. Например, на «нейросеть» появляется 3D-мозг, на «чат джипити» — иконка ChatGPT. Работает и с выключенными видеокарточками.</div>
+    <div class="hint">При включении 3D видеокарточки выключаются. Бот подбирает объёмные объекты по словам из речи и показывает их с плавным затемнением кадра.</div>
   </div>
 
   <div class="block tile" id="vcardStyleTile">
@@ -734,9 +741,17 @@
     <div class="options" data-group="vcard_style">
       <div class="opt" data-value="tint">Затемнение</div>
       <div class="opt" data-value="shift">Сдвиг</div>
-      <div class="opt" data-value="behind">За головой</div>
     </div>
-    <div class="hint">«Затемнение» — фон темнеет в выбранный цвет, в центре карточка с видео. «Сдвиг» — въезжает экран с двумя рамками. «За головой» — вставка слегка заходит за силуэт, а кадр с вами остаётся на месте.</div>
+    <div class="hint">«Затемнение» — фон темнеет, появляется карточка с видео. «Сдвиг» — кадр с вами и видеовставка располагаются в двух рамках.</div>
+  </div>
+
+  <div class="block tile" id="threeDPositionTile">
+    <span class="label">Расположение 3D</span>
+    <div class="options" data-group="three_d_position">
+      <div class="opt" data-value="behind">За головой</div>
+      <div class="opt" data-value="bottom">Внизу</div>
+    </div>
+    <div class="hint">«За головой» — часть 3D-объекта прячется за силуэтом. «Внизу» — объект появляется в нижней части кадра, рядом с субтитрами.</div>
   </div>
 
   <div class="block tile" id="tintColorTile">
@@ -750,7 +765,7 @@
       <div class="opt" data-value="purple">Фиолетовый</div>
       <div class="opt" data-value="gold">Золотой</div>
     </div>
-    <div class="hint">Цвет фона и рамок видеокарточек. В режиме «За головой» цвет используется для лёгкого затемнения исходного фона.</div>
+    <div class="hint">Цвет фона и рамок видеокарточек.</div>
   </div>
 
   <div class="block tile">
@@ -911,7 +926,7 @@
 
   <div class="sheet-bg" id="sheetBg"></div>
   <div class="sheet" id="sheet"><div class="grab"></div><div id="sheetExtra"></div>
-    <img class="sheet-example" id="sheetExample" width="840" height="420" alt="" hidden><h3 id="sheetTitle"></h3><p id="sheetText"></p>
+    <img class="sheet-example" id="sheetExample" width="840" height="420" alt="" hidden><h3 id="sheetTitle"></h3><p id="sheetText"></p><div id="sheetDetails"></div>
     <button id="sheetOk">Понятно</button></div>
 
   <div class="footer">
@@ -960,6 +975,7 @@
     plates: false,
     focus: true,
     three_d_inserts: true,
+    three_d_position: 'behind',
     checklist: 'pills',
     enhance: true,
     stabilize: false,
@@ -1026,6 +1042,17 @@
     settings = { ...DEFAULTS, ...saved };
   } catch (e) {}
   settings.stabilize = false;
+  if (!['few', 'medium', 'many'].includes(settings.video_cards)) settings.video_cards = false;
+  if (settings.video_cards) settings.three_d_inserts = false;
+  if (!['tint', 'shift'].includes(settings.vcard_style)) settings.vcard_style = 'tint';
+  if (!['behind', 'bottom'].includes(settings.three_d_position)) settings.three_d_position = 'behind';
+
+  function setOption(key, value) {
+    settings[key] = value === 'true' ? true : value === 'false' ? false : value;
+    if (key === 'video_cards' && settings.video_cards) settings.three_d_inserts = false;
+    if (key === 'three_d_inserts' && settings.three_d_inserts) settings.video_cards = false;
+    update();
+  }
 
   function saveLocal() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (e) {}
@@ -1042,9 +1069,7 @@
       el.addEventListener('click', () => {
         items.forEach(i => i.classList.remove('selected'));
         el.classList.add('selected');
-        const value = el.dataset.value;
-        settings[key] = (value === 'true' || value === 'false') ? value === 'true' : value;
-        update();
+        setOption(key, el.dataset.value);
       });
     });
   });
@@ -1284,6 +1309,7 @@
     show('textCardsTile', isKinetic);
     show('vcardStyleTile', settings.video_cards !== false);
     show('tintColorTile', settings.video_cards !== false);
+    show('threeDPositionTile', settings.three_d_inserts === true);
     document.querySelectorAll('.not-kinetic').forEach(t => { t.style.display = own ? 'none' : ''; });
     document.getElementById('styleHint').textContent = isKinetic
       ? 'Кинетика: слова проявляются из размытия, мелкая подпись + крупное слово, главное — в таблетке. Как в моушн-роликах.'
@@ -1329,14 +1355,23 @@
   const sheetExample = document.getElementById('sheetExample');
   const SHEET_EXAMPLES = {
     plates: { file: 'plates.webp', alt: 'Что умеет бот? «Монтирует ролики» на цветной плашке поверх видео.' },
-    video_cards: { file: 'video.webp', alt: 'Пример видеомонтажа: кадр с камерой появляется за ведущей.' },
+    video_cards: { file: 'video.webp', alt: 'Пример видеокарточки на затемнённом кадре.' },
     three_d_inserts: { file: 'three-d.webp', alt: 'Пример 3D-монтажа: объёмный мозг нейросети появляется за головой ведущей.' }
   };
+  const THREE_D_LIBRARY = [
+    ['editing', 'Видеомонтаж'], ['brain', 'Нейросеть'], ['chatgpt', 'ChatGPT'], ['camera', 'Камера'],
+    ['cuts', 'Нарезка'], ['captions', 'Субтитры'], ['mic', 'Микрофон'], ['music', 'Музыка'],
+    ['phone', 'Телефон'], ['computer', 'Компьютер']
+  ];
+  const threeDLibrary = `<details class="insert-library"><summary>Библиотека 3D-объектов</summary><ul>${
+    THREE_D_LIBRARY.map(([file, label]) => `<li><img src="help-examples/3d/${file}.webp" alt="" loading="lazy">${label}</li>`).join('')
+  }</ul></details>`;
   sheetExample.addEventListener('error', () => { sheetExample.hidden = true; });
-  function openSheet(title, text, { example, extraHtml } = {}) {
+  function openSheet(title, text, { example, extraHtml, details } = {}) {
     document.getElementById('sheetTitle').textContent = title;
     document.getElementById('sheetText').textContent = text;
     document.getElementById('sheetExtra').innerHTML = extraHtml || '';
+    document.getElementById('sheetDetails').innerHTML = details || '';
     sheetExample.hidden = !example;
     if (example) {
       sheetExample.alt = example.alt;
@@ -1382,7 +1417,8 @@
       e.stopPropagation();
       const text = hintEl ? hintEl.textContent : '';
       openSheet(label, unavailable || text || 'Варианты: ' + items.map(i => i.textContent).join(', ') + '.', {
-        example: SHEET_EXAMPLES[key]
+        example: SHEET_EXAMPLES[key],
+        details: key === 'three_d_inserts' ? threeDLibrary : undefined
       });
     });
     if (unavailable) {
@@ -1401,15 +1437,13 @@
       // Меняем значение сами: щелчок по скрытой кнопке всплывал обратно в плитку и сбрасывал выбор
       const i = items.findIndex(el => el.dataset.value === String(settings[key]));
       const next = items[(i + 1) % items.length];
-      items.forEach(el => el.classList.toggle('selected', el === next));
-      const v = next.dataset.value;
-      settings[key] = (v === 'true' || v === 'false') ? v === 'true' : v;
-      update();
+      setOption(key, next.dataset.value);
     });
     tile._refresh = () => {
       const cur = items.find(el => el.dataset.value === String(settings[key])) || items[0];
+      items.forEach(el => el.classList.toggle('selected', el === cur));
       value.firstChild.textContent = unavailable ? 'Выключена' : cur.textContent;
-      tile.classList.toggle('on', cur.dataset.value === 'true' || ((key === 'cover' || key === 'video_cards' || key === 'music' || key === 'checklist' || key === 'vcard_style' || key === 'tint_color') && cur.dataset.value !== 'false'));
+      tile.classList.toggle('on', cur.dataset.value === 'true' || ((key === 'cover' || key === 'video_cards' || key === 'music' || key === 'checklist' || key === 'vcard_style' || key === 'three_d_position' || key === 'tint_color') && cur.dataset.value !== 'false'));
       tile.classList.toggle('off-state', cur.dataset.value === 'false');
     };
   });
@@ -1732,15 +1766,31 @@
     submitBtn.textContent = file ? 'Загрузить и начать монтаж' : '📎 Выбрать видео';
   }
 
-  function postJson(path, body) {
-    return fetch(API_BASE + path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body || {})
-    }).then(r => r.json().catch(() => ({})).then(answer => {
-      if (!r.ok || !answer.ok) throw new Error(answer.error || 'Ошибка сервера ' + r.status);
+  async function postJson(path, body) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    try {
+      const response = await fetch(API_BASE + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {}),
+        signal: controller.signal
+      });
+      const answer = await response.json().catch(() => ({}));
+      if (!response.ok || !answer.ok) throw new Error(answer.error || 'Ошибка сервера ' + response.status);
       return answer;
-    }));
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error('Сервер долго отвечает. Попробуйте ещё раз.');
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function uploadHttpError(status, answer) {
+    return Object.assign(new Error(answer.error || 'Ошибка загрузки ' + status), {
+      fatal: status >= 400 && status < 500 && ![408, 429].includes(status)
+    });
   }
 
   // Один кусок видео; onProgress — сколько байт этого куска уже ушло
@@ -1754,9 +1804,8 @@
       xhr.onload = () => {
         let answer = {};
         try { answer = JSON.parse(xhr.responseText); } catch (e) {}
-        if (xhr.status === 404) reject(Object.assign(new Error(answer.error || 'Загрузка потерялась'), { fatal: true }));
-        else if (xhr.status === 200 && answer.ok) resolve(answer.received);
-        else reject(new Error(answer.error || 'Ошибка ' + xhr.status));
+        if (xhr.status === 200 && answer.ok) resolve(answer.received);
+        else reject(uploadHttpError(xhr.status, answer));
       };
       xhr.onerror = xhr.ontimeout = () => reject(new Error('Связь прервалась'));
       xhr.send(blob);
@@ -1776,9 +1825,8 @@
       xhr.onload = () => {
         let answer = {};
         try { answer = JSON.parse(xhr.responseText); } catch (e) {}
-        if (xhr.status === 404) reject(Object.assign(new Error(answer.error || 'Загрузка потерялась'), { fatal: true }));
-        else if (xhr.status === 200 && answer.ok) resolve();
-        else reject(new Error(answer.error || 'Ошибка ' + xhr.status));
+        if (xhr.status === 200 && answer.ok) resolve();
+        else reject(uploadHttpError(xhr.status, answer));
       };
       xhr.onerror = xhr.ontimeout = () => reject(new Error('Связь прервалась'));
       xhr.send(blob);
@@ -1863,9 +1911,11 @@
   // Если телефон не умеет или что-то пошло не так — отправляем оригинал, как раньше.
   const COMPRESS_FROM_MB = 40;
   const COMPRESS_BITRATE = 6e6;
-  async function compressVideo(file, onProgress) {
+  async function compressVideo(file, onProgress, signal) {
     if (file.size < COMPRESS_FROM_MB * 1024 * 1024 || typeof VideoEncoder === 'undefined') return file;
     let conversion = null;
+    const cancel = () => { if (conversion) Promise.resolve().then(() => conversion.cancel()).catch(() => {}); };
+    signal.addEventListener('abort', cancel, { once: true });
     try {
       const mb = await import('./mediabunny-1.60.0.min.mjs');
       const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
@@ -1885,21 +1935,32 @@
       const output = new mb.Output({ format, target: new mb.BufferTarget() });
       conversion = await mb.Conversion.init({ input, output, video, audio: {} });
       // Если какую-то дорожку (например, звук) телефон обработать не может — не рискуем, шлём оригинал
-      if (!conversion.isValid || conversion.discardedTracks.length) return file;
-      const started = Date.now();
-      let tooSlow = false;
-      conversion.onProgress = p => {
-        onProgress(p);
-        const spent = (Date.now() - started) / 1000;
-        // Слабый телефон: если сжатие займёт больше 8 минут — дешевле отправить оригинал
-        if (spent > 20 && p > 0 && spent / p > 480 && !tooSlow) { tooSlow = true; conversion.cancel(); }
-      };
+      if (signal.aborted || !conversion.isValid || conversion.discardedTracks.length) return file;
+      conversion.onProgress = p => { if (!signal.aborted) onProgress(p); };
       await conversion.execute();
       const blob = new Blob([output.target.buffer], { type: codec === 'avc' ? 'video/mp4' : 'video/webm' });
       return blob.size > 0 && blob.size < file.size * 0.85 ? blob : file;
     } catch (e) {
       console.log('Сжатие не получилось, отправляю оригинал', e);
       return file;
+    } finally {
+      signal.removeEventListener('abort', cancel);
+    }
+  }
+
+  async function prepareUpload(file, onProgress) {
+    const controller = new AbortController();
+    let timeout;
+    try {
+      const originalOnTimeout = new Promise(resolve => {
+        timeout = setTimeout(() => {
+          controller.abort();
+          resolve(file);
+        }, 60000);
+      });
+      return await Promise.race([compressVideo(file, onProgress, controller.signal), originalOnTimeout]);
+    } finally {
+      clearTimeout(timeout);
     }
   }
 
@@ -1919,22 +1980,6 @@
     uploading = true;
     submitBtn.disabled = saveOnlyBtn.disabled = true;
     photoOpen.disabled = videoInput.disabled = true;
-    const photos = photoInserts.map(({ at, side, mode, animation, src }) => ({ at, side, mode, animation, jpeg: src.split(',')[1] }));
-    if (tg.enableClosingConfirmation) tg.enableClosingConfirmation();
-    keepScreenOn();
-    showStatus('Готовлю загрузку…');
-    const original = file;
-    file = await compressVideo(original, p => {
-      const percent = Math.floor(p * 100);
-      bar.style.width = percent + '%';
-      showStatus('Сжимаю видео на телефоне… ' + percent + '%. Так оно загрузится в разы быстрее.');
-    });
-    if (file !== original) {
-      console.log('Сжато: ' + (original.size / 1048576).toFixed(0) + ' → ' + (file.size / 1048576).toFixed(0) + ' МБ');
-    }
-    bar.style.width = '0';
-    showStatus('Готовлю загрузку…');
-
     function setProgress(bytes) {
       const percent = Math.min(99, Math.floor(bytes / file.size * 100));
       bar.style.width = percent + '%';
@@ -1942,6 +1987,17 @@
     }
 
     try {
+      const photos = photoInserts.map(({ at, side, mode, animation, src }) => ({ at, side, mode, animation, jpeg: src.split(',')[1] }));
+      try { tg.enableClosingConfirmation?.(); } catch (e) {}
+      keepScreenOn();
+      showStatus('Готовлю загрузку…');
+      file = await prepareUpload(file, p => {
+        const percent = Math.floor(p * 100);
+        bar.style.width = percent + '%';
+        showStatus('Сжимаю видео на телефоне… ' + percent + '%.');
+      });
+      bar.style.width = '0';
+      showStatus('Открываю загрузку…');
       const start = await postJson('/upload/start', {
         init_data: tg.initData || '', uid: USER_ID || '', sig: USER_SIG || '',
         settings: settings, size: file.size, parallel: true,
@@ -1984,7 +2040,6 @@
       await postJson('/upload/finish?id=' + encodeURIComponent(uploadId));
       bar.style.width = '100%';
       showStatus('✅ Видео загружено! Готовый ролик придёт в чат через пару минут.');
-      if (tg.disableClosingConfirmation) tg.disableClosingConfirmation();
       setTimeout(() => tg.close(), 2500);
     } catch (e) {
       const text = e.message === 'Связь прервалась' || e.message === 'Failed to fetch'
@@ -1996,7 +2051,7 @@
       letScreenSleep();
       submitBtn.disabled = saveOnlyBtn.disabled = false;
       photoOpen.disabled = videoInput.disabled = false;
-      if (tg.disableClosingConfirmation) tg.disableClosingConfirmation();
+      try { tg.disableClosingConfirmation?.(); } catch (e) {}
     }
   }
 
