@@ -589,6 +589,7 @@
       <div class="opt" data-value="thick">Толстая</div>
       <div class="opt" data-value="box">Плашка</div>
     </div>
+    <div class="hint">Обводка добавляет тёмный контур буквам, чтобы текст читался на светлом фоне. «Плашка» добавляет подложку под строкой.</div>
   </div>
 
   <div class="block">
@@ -610,6 +611,7 @@
       <div class="opt" data-value="false">Обычные</div>
       <div class="opt" data-value="true">ЗАГЛАВНЫЕ</div>
     </div>
+    <div class="hint">Выберите обычное написание субтитров или переведите все буквы в верхний регистр.</div>
   </div>
 
   </div>
@@ -620,6 +622,7 @@
       <div class="opt" data-value="dynamic">Динамичное</div>
       <div class="opt" data-value="static">Статичное</div>
     </div>
+    <div class="hint">«Динамичное» добавляет анимацию появления текста. В «Статичном» субтитры показываются без этой анимации.</div>
   </div>
 
   <div class="block tile">
@@ -629,6 +632,7 @@
       <div class="opt" data-value="medium">Средний</div>
       <div class="opt" data-value="large">Крупный</div>
     </div>
+    <div class="hint">Меняет размер субтитров в готовом видео. Размер можно проверить в предпросмотре над настройками.</div>
   </div>
 
   <div class="block tile">
@@ -927,7 +931,7 @@
   <div class="smart-row" id="smartRow">
     <div class="smart-icon">✂️</div>
     <b>Умная нарезка</b>
-    <span class="help" id="smartHelp">?</span>
+    <button type="button" class="help" id="smartHelp" aria-label="Об умной нарезке">?</button>
     <div class="switch" id="smartSwitch"><span></span></div>
   </div>
   <div class="smart-hint" id="smartHintText" hidden>Включите, чтобы бот вырезал паузы, запинки и неудачные дубли и собрал ролик из лучших фрагментов.
@@ -1365,9 +1369,34 @@
   const sheet = document.getElementById('sheet'), sheetBg = document.getElementById('sheetBg');
   const sheetExample = document.getElementById('sheetExample');
   const SHEET_EXAMPLES = {
+    outline: { file: 'outline.webp', alt: 'Одно слово без обводки, с тонкой и толстой обводкой и на плашке.' },
+    caps: { file: 'caps.webp', alt: 'Одна фраза показана обычными и заглавными буквами.' },
+    animation: { file: 'animation.webp', alt: 'Кадры с анимацией появления слов и без неё.' },
+    size: { file: 'size.webp', alt: 'Одни и те же субтитры в трёх размерах.' },
+    subtitle_position: { file: 'subtitle-position.webp', alt: 'Субтитры в верхней, центральной и нижней частях кадра.' },
+    pauses: { file: 'pauses.webp', alt: 'Промежуток тишины между фразами убран со шкалы.' },
+    remove_fillers: { file: 'remove-fillers.webp', alt: 'Из фразы «Я, э-э, ну, снимаю ролик» убраны запинки.' },
+    remove_retakes: { file: 'remove-retakes.webp', alt: 'Из трёх дублей на шкале остался последний.' },
+    smart_cut: { file: 'smart-cut.webp', alt: 'На шкале осталась готовая фраза после удаления дубля, паузы и запинки.' },
+    camera_intro: { file: 'camera-intro.webp', alt: 'В начале видео лицо постепенно становится крупнее в кадре.' },
+    camera_motion: { file: 'camera-motion.webp', alt: 'Последовательность из обычного, приближённого и отдалённого кадра.' },
+    hook: { file: 'hook.webp', alt: 'Пример крупного заголовка в начале ролика «Как снять Reels за 10 минут?».' },
+    emoji: { file: 'emoji.webp', alt: 'Значок камеры над субтитрами «Снимаю видео».' },
+    cover: { file: 'cover.webp', alt: 'Два варианта обложки с лицом автора и заголовком: «Постер» и «Кинетика».' },
     plates: { file: 'plates.webp', alt: 'Что умеет бот? «Монтирует ролики» на цветной плашке поверх видео.' },
     video_cards: { file: 'video.webp', alt: 'Пример видеокарточки на затемнённом кадре.' },
-    three_d_inserts: { file: 'three-d.webp', alt: 'Пример 3D-сцены за головой: объёмная кинокамера и две карточки.' }
+    three_d_inserts: { file: 'three-d.webp', alt: 'Пример 3D-сцены за головой: объёмная кинокамера и две карточки.' },
+    vcard_style: { file: 'vcard-style.webp', alt: 'Видеокарточка на затемнённом фоне и тот же эффект в режиме «Сдвиг».' },
+    three_d_position: { file: '3d-position.webp', alt: '3D-объект за головой и сбоку от отдельного окна с автором.' },
+    tint_color: { file: 'tint-color.webp', alt: 'Одна видеокарточка на синем, бордовом и изумрудном фоне.' },
+    music: { file: 'music.webp', alt: 'На звуковых дорожках видно, что во время речи музыка становится тише.' },
+    text_cards: { file: 'text-cards.webp', alt: 'Пример текстовой карточки «Кинетики» с крупной надписью и таблеткой.' },
+    sound_effects: { file: 'sound-effects.webp', alt: 'На звуковой дорожке щелчки совпадают со сменой кадров.' },
+    media_cards: { file: 'media-cards.webp', alt: 'Фотография камеры поверх видео, над субтитрами.' },
+    focus: { file: 'focus.webp', alt: 'Крупная иллюстрация телефона на размытом фоне с чёткими субтитрами.' },
+    checklist: { file: 'checklist.webp', alt: 'Перечисление «Идея, Съёмка, Монтаж» в виде таблеток и переключателей.' },
+    enhance: { file: 'enhance.webp', alt: 'Пример сравнения исходного и более чёткого кадра.' },
+    stabilize: { file: 'stabilize.webp', alt: 'Иллюстрация стабилизации: наклонённый кадр и выровненный кадр.' }
   };
   const THREE_D_LIBRARY = [
     ['editing', 'Видеомонтаж'], ['brain', 'Нейросеть'], ['chatgpt', 'ChatGPT'], ['camera', 'Камера'],
@@ -1425,13 +1454,17 @@
     help.textContent = '?';
     help.setAttribute('aria-label', 'О настройке «' + label + '»');
     tile.appendChild(help);
-    help.addEventListener('click', e => {
-      e.stopPropagation();
+    const showTileHelp = () => {
       const text = hintEl ? hintEl.textContent : '';
-      openSheet(label, unavailable || text || 'Варианты: ' + items.map(i => i.textContent).join(', ') + '.', {
+      const description = text || 'Варианты: ' + items.map(i => i.textContent).join(', ') + '.';
+      openSheet(label, unavailable ? unavailable + '\n\n' + description : description, {
         example: SHEET_EXAMPLES[key],
         details: key === 'three_d_inserts' ? threeDLibrary : undefined
       });
+    };
+    help.addEventListener('click', e => {
+      e.stopPropagation();
+      showTileHelp();
     });
     if (unavailable) {
       tile.addEventListener('keydown', e => {
@@ -1443,7 +1476,7 @@
     }
     tile.addEventListener('click', () => {
       if (unavailable) {
-        openSheet(label, unavailable);
+        showTileHelp();
         return;
       }
       // Меняем значение сами: щелчок по скрытой кнопке всплывал обратно в плитку и сбрасывал выбор
@@ -2099,7 +2132,9 @@
   });
   document.getElementById('smartHelp').addEventListener('click', e => {
     e.stopPropagation();
-    openSheet('Умная нарезка', document.getElementById('smartHintText').textContent.trim());
+    openSheet('Умная нарезка', document.getElementById('smartHintText').textContent.trim(), {
+      example: SHEET_EXAMPLES.smart_cut
+    });
   });
   refreshSmart();
 
