@@ -1720,7 +1720,6 @@
         if (photoMode === 'shift') {
           selectedPhoto.at ??= photoMoment();
           if (selectedPhoto.side === 'auto') selectedPhoto.side = 'left';
-          selectedPhoto.animation = 'smooth';
         }
         photoStatus.textContent = photoMode === 'behind' ? 'За силуэтом фото будет видно в готовом ролике.' : '';
       }
@@ -1779,7 +1778,7 @@
           at: supportsPhotoStory ? null : photoMoment(),
           side: supportsPhotoStory ? 'auto' : 'left',
           mode: 'behind',
-          animation: files.length > 1 ? 'click' : 'smooth'
+          animation: 'click'
         };
         photo.src = src;
         if (!target) photoInserts.push(photo);
