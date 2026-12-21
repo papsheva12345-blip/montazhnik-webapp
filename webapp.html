@@ -237,6 +237,13 @@
   .footer {
     padding: 8px 0 0;
   }
+  .privacy-link {
+    display: block;
+    padding: 12px 0;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
   button {
     width: 100%;
     padding: 15px;
@@ -948,7 +955,9 @@
     <div class="status" id="status"></div>
     <button id="submitBtn">Сохранить и начать монтаж</button>
     <button class="link" id="saveOnlyBtn" style="display:none">Только сохранить настройки</button>
+    <button id="consentBack" type="button" hidden>Открыть чат «Монтажник»</button>
     <div class="balance-line" id="balanceLine"></div>
+    <a class="privacy-link" href="legal/privacy.html" target="_blank" rel="noopener noreferrer">Политика конфиденциальности</a>
   </div>
 
   <nav class="bottom-nav" id="bottomNav">
@@ -1836,6 +1845,18 @@
         signal: controller.signal
       });
       const answer = await response.json().catch(() => ({}));
+      if (answer.code === 'consent_required') {
+        const back = document.getElementById('consentBack');
+        back.hidden = false;
+        back.onclick = () => {
+          if (answer.bot_url && tg.openTelegramLink) tg.openTelegramLink(answer.bot_url);
+          else tg.close();
+        };
+        showStatus(answer.error, true);
+        document.getElementById('uploadSection').hidden = true;
+        submitBtn.hidden = true;
+        saveOnlyBtn.style.display = 'none';
+      }
       if (!response.ok || !answer.ok) throw new Error(answer.error || 'Ошибка сервера ' + response.status);
       return answer;
     } catch (error) {
