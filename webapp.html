@@ -109,8 +109,15 @@
     position: relative;
     background: var(--bg);
     padding: 8px 0 10px;
-    height: 404px;
+    min-height: 404px;
   }
+  #ownPreview[hidden], #ownFrame[hidden] { display: none; }
+  /* Keep the examples measurable: their font fitting also feeds the selected video. */
+  #samplePreview[hidden] { display: block; position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+  .preview-pick { display: block; max-width: 320px; margin: 0 auto 10px; padding: 10px 12px; }
+  .own-frame { background: #07080d; }
+  .own-frame video, .own-frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .own-frame .preview-text { pointer-events: none; }
   /* Карусель: каждый пример — отдельный слайд во всю ширину, листается свайпом */
   .preview-row {
     display: flex;
@@ -448,6 +455,15 @@
 
   <!-- Пример субтитров остаётся вверху экрана, пока листаешь настройки -->
   <div class="preview-wrap" id="previewWrap">
+    <button class="preview-pick" id="previewPick" type="button">Примерить субтитры на своём видео</button>
+    <div id="ownPreview" hidden>
+      <div class="preview own-frame" id="ownFrame" hidden>
+        <video id="ownVideo" aria-label="Ваше видео с примером субтитров" controls playsinline preload="metadata"></video>
+        <div class="preview-text" id="ownText"></div>
+      </div>
+      <p class="safe-hint" id="ownNote" role="status"></p>
+    </div>
+    <div id="samplePreview">
     <!-- Примеры листаются пальцем, как карусель в Instagram: 9:16, затем 16:9 -->
     <div class="preview-row" id="carousel">
     <div class="preview-col">
@@ -475,6 +491,7 @@
       <span class="active" data-slide="0"></span><span data-slide="1"></span>
     </div>
     <p class="safe-hint">Рамка — зона, где текст не закроют кнопки Reels. В готовом видео её нет.</p>
+    </div>
   </div>
 
   <!-- Полоска сверху с увеличенным примером (появляется при прокрутке) -->
@@ -1536,6 +1553,15 @@
   const submitBtn = document.getElementById('submitBtn');
   const saveOnlyBtn = document.getElementById('saveOnlyBtn');
   const videoInput = document.getElementById('videoInput');
+  const previewWrap = document.getElementById('previewWrap');
+  const previewPick = document.getElementById('previewPick');
+  const ownVideo = document.getElementById('ownVideo');
+  const ownFrame = document.getElementById('ownFrame');
+  const ownText = document.getElementById('ownText');
+  const ownNote = document.getElementById('ownNote');
+  const ownPreview = document.getElementById('ownPreview');
+  const samplePreview = document.getElementById('samplePreview');
+  let subtitleVideoUrl;
   let uploading = false;
   let supportsPhotoInserts = false, supportsPhotoStory = false, supportsPhotoCues = false;
   let openPhotosAfterVideoSelection = false;
@@ -1821,6 +1847,54 @@
   function chosenFile() {
     return videoInput.files && videoInput.files[0];
   }
+
+  function renderOwnCaption() {
+    if (ownFrame.hidden) return;
+    const landscape = ownVideo.videoWidth > ownVideo.videoHeight;
+    const src = document.getElementById(landscape ? 'previewTextLand' : 'previewText');
+    ownText.className = src.className.replace(/\banim\b/g, '').trim();
+    ownText.style.cssText = src.style.cssText;
+    ownText.innerHTML = src.innerHTML;
+    if (ownText.querySelector('.pair-accent')) fitPair(ownText);
+    replayAnimation(ownText);
+    ownNote.textContent = settings.subtitle_position === 'auto'
+      ? 'Пример текста. В режиме «Авто» бот уточнит положение по лицу при монтаже.'
+      : 'Пример текста. Положение показано приблизительно: при монтаже бот учитывает лицо.';
+  }
+
+  function setSubtitleVideo(file) {
+    ownVideo.pause();
+    ownVideo.removeAttribute('src');
+    ownVideo.load();
+    if (subtitleVideoUrl) URL.revokeObjectURL(subtitleVideoUrl);
+    subtitleVideoUrl = file ? URL.createObjectURL(file) : undefined;
+    ownFrame.hidden = true;
+    ownPreview.hidden = !file;
+    samplePreview.hidden = Boolean(file);
+    previewPick.textContent = file ? 'Выбрать другое видео' : 'Примерить субтитры на своём видео';
+    ownNote.textContent = file ? 'Открываем видео для предпросмотра…' : '';
+    if (subtitleVideoUrl) ownVideo.src = subtitleVideoUrl;
+  }
+
+  ownVideo.addEventListener('loadedmetadata', () => {
+    if (!ownVideo.videoWidth || !ownVideo.videoHeight) return;
+    const ratio = ownVideo.videoWidth / ownVideo.videoHeight;
+    const width = Math.min(320, Math.round(320 * ratio));
+    ownFrame.style.width = `min(100%, ${width}px)`;
+    ownFrame.style.aspectRatio = `${ownVideo.videoWidth} / ${ownVideo.videoHeight}`;
+    ownFrame.hidden = false;
+    renderOwnCaption();
+  });
+  ownVideo.addEventListener('error', () => {
+    if (!subtitleVideoUrl) return;
+    ownFrame.hidden = true;
+    samplePreview.hidden = false;
+    ownNote.textContent = 'Предпросмотр этого файла недоступен. Для просмотра попробуйте видео MP4 с кодеком H.264.';
+  });
+  previewPick.addEventListener('click', () => {
+    openPhotosAfterVideoSelection = false;
+    videoInput.click();
+  });
 
   function updateUploadUi() {
     const file = chosenFile();
@@ -2222,29 +2296,31 @@
   }));
   document.querySelector('#bottomNav a.main').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
+  videoInput.addEventListener('cancel', () => { openPhotosAfterVideoSelection = false; });
+  videoInput.addEventListener('change', () => {
+    if (photoVideoUrl) {
+      photoVideo.removeAttribute('src');
+      photoVideo.load();
+      URL.revokeObjectURL(photoVideoUrl);
+      photoVideoUrl = null;
+    }
+    photoInserts.length = 0;
+    selectedPhoto = null;
+    photoSeek.max = 0;
+    photoAdd.disabled = photoPlay.disabled = photoSeek.disabled = true;
+    refreshPhotoList();
+    showStatus('');
+    updateUploadUi();
+    const file = chosenFile();
+    setSubtitleVideo(file);
+    if (openPhotosAfterVideoSelection && file) openPhotoEditor(file);
+    else if (file) previewWrap.scrollIntoView({ behavior: 'smooth' });
+    openPhotosAfterVideoSelection = false;
+  });
   if (API_URL) {
     document.getElementById('uploadSection').style.display = '';
     saveOnlyBtn.style.display = 'block';
     document.getElementById('filePick').addEventListener('click', () => { openPhotosAfterVideoSelection = false; });
-    videoInput.addEventListener('cancel', () => { openPhotosAfterVideoSelection = false; });
-    videoInput.addEventListener('change', () => {
-      if (photoVideoUrl) {
-        photoVideo.removeAttribute('src');
-        photoVideo.load();
-        URL.revokeObjectURL(photoVideoUrl);
-        photoVideoUrl = null;
-      }
-      photoInserts.length = 0;
-      selectedPhoto = null;
-      photoSeek.max = 0;
-      photoAdd.disabled = photoPlay.disabled = photoSeek.disabled = true;
-      refreshPhotoList();
-      showStatus('');
-      updateUploadUi();
-      const file = chosenFile();
-      if (openPhotosAfterVideoSelection && file) openPhotoEditor(file);
-      openPhotosAfterVideoSelection = false;
-    });
     updateUploadUi();
     submitBtn.addEventListener('click', () => {
       if (uploading) return;
@@ -2277,11 +2353,29 @@
   })();
 
   (function () {
-    const wrap = document.getElementById('previewWrap');
-    const start = wrap.offsetTop;
+    const wrap = previewWrap;
     const bar = document.getElementById('miniBar');
     // Копия примера 9:16, увеличенная до ширины экрана; по высоте — так, чтобы текст был в центре полоски
     function refreshMini() {
+      if (!ownFrame.hidden) {
+        const k = bar.clientHeight / ownFrame.offsetHeight;
+        const copy = document.createElement('div');
+        copy.className = 'preview own-frame';
+        copy.style.width = ownFrame.offsetWidth + 'px';
+        copy.style.height = ownFrame.offsetHeight + 'px';
+        copy.style.left = (bar.clientWidth - ownFrame.offsetWidth * k) / 2 + 'px';
+        copy.style.transform = `scale(${k})`;
+        const frame = document.createElement('canvas');
+        frame.width = ownFrame.offsetWidth;
+        frame.height = ownFrame.offsetHeight;
+        if (ownVideo.readyState >= 2) frame.getContext('2d').drawImage(ownVideo, 0, 0, frame.width, frame.height);
+        const caption = ownText.cloneNode(true);
+        caption.removeAttribute('id');
+        caption.classList.remove('anim');
+        copy.append(frame, caption);
+        bar.replaceChildren(copy);
+        return;
+      }
       const src = document.getElementById('preview');
       const text = document.getElementById('previewText');
       const k = bar.clientWidth / src.offsetWidth;
@@ -2310,10 +2404,19 @@
       });
     }
     window.addEventListener('scroll', onScroll, { passive: true });
-    // Поменяли стиль или цвет, пока полоска видна, — обновляем её
-    document.addEventListener('click', () => setTimeout(() => {
+    const refreshVisibleMini = () => {
       if (bar.classList.contains('show')) refreshMini();
-    }, 350));
+    };
+    const updateSettings = update;
+    update = function () {
+      updateSettings();
+      renderOwnCaption();
+      refreshVisibleMini();
+    };
+    ownVideo.addEventListener('loadeddata', refreshVisibleMini);
+    ownVideo.addEventListener('seeked', refreshVisibleMini);
+    ownVideo.addEventListener('timeupdate', refreshVisibleMini);
+    window.addEventListener('resize', refreshVisibleMini);
   })();
   // Стрелки и колёсико мыши для горизонтальных лент (на компьютере)
   document.querySelectorAll('.scroller, .swatches').forEach(list => {
