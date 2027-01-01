@@ -118,6 +118,27 @@
   .own-frame { background: #07080d; }
   .own-frame video, .own-frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   .own-frame .preview-text { pointer-events: none; }
+  .preview-hook {
+    position: absolute; inset: 9% 5% auto; text-align: center; pointer-events: none;
+    color: #fff; font: 900 14px/1.1 'Montserrat', sans-serif;
+    text-shadow: 0 2px 6px #191226; overflow-wrap: anywhere;
+  }
+  .preview-hook.material {
+    font-size: var(--hook-size, 30px); color: transparent;
+    -webkit-background-clip: text; background-clip: text; text-shadow: none;
+    filter: drop-shadow(0 3px 2px #1c102c);
+    background-image: linear-gradient(#fff3ff, #9e9dda 42%, #484178 60%, #f5e5ff);
+  }
+  .preview-hook[data-material="plush"] { background-image: linear-gradient(#efdcfd, #bd88ed 42%, #694391 66%, #dbb3f6); }
+  .preview-hook[data-material="jelly"] { background-image: linear-gradient(#effcff, #7fe3ff 42%, #6871e7 65%, #e8faff); }
+  .hook-menu { background: var(--card); padding: 14px; border-radius: 14px; }
+  .hook-menu label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; font-size: 13px; }
+  .hook-menu select, .hook-menu input {
+    background: var(--bg); color: var(--white); font: inherit;
+    border: 1px solid #3a4256; border-radius: 8px; padding: 8px;
+    width: min(58%, 210px);
+  }
+  .hook-menu [hidden] { display: none; }
   /* Карусель: каждый пример — отдельный слайд во всю ширину, листается свайпом */
   .preview-row {
     display: flex;
@@ -158,6 +179,8 @@
     .mini { height: 120px; max-width: 640px; margin: 0 auto; }
     body.mini-on { padding-top: 144px; }
   }
+  .mini.full-preview { height: min(240px, 42vh); }
+  body.mini-on.mini-video { padding-top: calc(min(240px, 42vh) + 24px); }
 
   /* Компьютер: у лент стилей, шрифтов и цветов появляются стрелки ‹ › — листать мышью */
   .hscroll { position: relative; }
@@ -239,6 +262,7 @@
   .anim .kin-big { animation: blurIn 0.35s 0.25s ease-out both; }
   .anim .kin-pill { animation: pop 0.3s 0.6s ease-out both; }
   @keyframes blurIn { from { opacity: 0; filter: blur(5px); transform: translateY(5px); } to { opacity: 1; filter: none; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .own-frame .anim span { animation: none; } }
 
   /* Кнопка загрузки — в самом низу настроек, а не поверх них: так видно, что экран листается */
   .footer {
@@ -459,6 +483,7 @@
     <div id="ownPreview" hidden>
       <div class="preview own-frame" id="ownFrame" hidden>
         <video id="ownVideo" aria-label="Ваше видео с примером субтитров" controls playsinline preload="metadata"></video>
+        <div class="preview-hook" id="ownHook" hidden></div>
         <div class="preview-text" id="ownText"></div>
       </div>
       <p class="safe-hint" id="ownNote" role="status"></p>
@@ -721,13 +746,17 @@
     <div class="hint">На смене фраз и склейках кадр то приближается, то отдаляется, как в Reels.</div>
   </div>
 
-  <div class="block tile not-kinetic">
-    <span class="label">Придумать хук к видео</span>
-    <div class="options" data-group="hook">
-      <div class="opt" data-value="true">Да</div>
-      <div class="opt" data-value="false">Нет</div>
-    </div>
-    <div class="hint">ИИ придумает цепляющую фразу по смыслу ролика и крупно покажет её в начале.</div>
+  <div class="block hook-menu">
+    <span class="label">Хук в начале</span>
+    <label>Режим <select id="hookMode">
+      <option value="off">Выключен</option><option value="plain">Обычный</option>
+      <option value="behind" disabled>Слово за головой</option>
+    </select></label>
+    <label id="hookTextRow" hidden>Текст <input id="hookText" type="text" maxlength="16" placeholder="Авто"></label>
+    <label id="hookMaterialRow" hidden>Оформление <select id="hookMaterial">
+      <option value="chrome">Хром</option><option value="plush">Плюш</option><option value="jelly">Желе</option>
+    </select></label>
+    <div class="hint" id="hookHint" hidden>Оставьте поле пустым, чтобы бот выбрал текст по речи.</div>
   </div>
 
   <div class="block tile">
@@ -1009,6 +1038,9 @@
     camera_intro: true,
     camera_motion: true,
     hook: false,
+    hook_mode: 'off',
+    hook_text: '',
+    hook_material: 'chrome',
     emoji: false,
     sound_effects: true,
     media_cards: false,
@@ -1080,6 +1112,7 @@
     if (saved.checklist === true) saved.checklist = 'pills';
     delete saved.rhythm;
     settings = { ...DEFAULTS, ...saved };
+    if (!saved.hook_mode && saved.hook === true) settings.hook_mode = 'plain';
   } catch (e) {}
   settings.stabilize = false;
   if (!['few', 'medium', 'many'].includes(settings.video_cards)) settings.video_cards = false;
@@ -1337,7 +1370,7 @@
     const isPair = Boolean(PAIR_STYLES[settings.style]);
     const isKinetic = settings.style === 'kinetic';
     const isPoster = settings.style === 'poster';
-    const own = isKinetic || isPoster;  // свои стили: цвет «Кинетики», без плашек, хука и списка
+    const own = isKinetic || isPoster;  // свои стили: цвет «Кинетики», без плашек и списка
     const show = (id, on) => { document.getElementById(id).style.display = on ? '' : 'none'; };
     show('pairOnly', isPair);
     show('pairOnly2', isPair);
@@ -1406,7 +1439,6 @@
     smart_cut: { file: 'smart-cut.webp', alt: 'На шкале осталась готовая фраза после удаления дубля, паузы и запинки.' },
     camera_intro: { file: 'camera-intro.webp', alt: 'В начале видео лицо постепенно становится крупнее в кадре.' },
     camera_motion: { file: 'camera-motion.webp', alt: 'Последовательность из обычного, приближённого и отдалённого кадра.' },
-    hook: { file: 'hook.webp', alt: 'Пример крупного заголовка в начале ролика «Как снять Reels за 10 минут?».' },
     emoji: { file: 'emoji.webp', alt: 'Значок камеры над субтитрами «Снимаю видео».' },
     cover: { file: 'cover.webp', alt: 'Два варианта обложки с лицом автора и заголовком: «Постер» и «Кинетика».' },
     plates: { file: 'plates.webp', alt: 'Что умеет бот? «Монтирует ролики» на цветной плашке поверх видео.' },
@@ -1558,10 +1590,15 @@
   const ownVideo = document.getElementById('ownVideo');
   const ownFrame = document.getElementById('ownFrame');
   const ownText = document.getElementById('ownText');
+  const ownHook = document.getElementById('ownHook');
   const ownNote = document.getElementById('ownNote');
   const ownPreview = document.getElementById('ownPreview');
   const samplePreview = document.getElementById('samplePreview');
   let subtitleVideoUrl;
+  const hookMode = document.getElementById('hookMode');
+  const hookText = document.getElementById('hookText');
+  const hookMaterial = document.getElementById('hookMaterial');
+  let liveCaptionSlot = -1;
   let uploading = false;
   let supportsPhotoInserts = false, supportsPhotoStory = false, supportsPhotoCues = false;
   let openPhotosAfterVideoSelection = false;
@@ -1855,12 +1892,59 @@
     ownText.className = src.className.replace(/\banim\b/g, '').trim();
     ownText.style.cssText = src.style.cssText;
     ownText.innerHTML = src.innerHTML;
+    const plainWords = ownText.querySelectorAll('.plain-line > span');
+    const example = [
+      ['Так', 'выглядят', 'ваши', 'субтитры'],
+      ['Выберите', 'стиль', 'для', 'ролика'],
+      ['Текст', 'появляется', 'на', 'экране']
+    ][liveCaptionSlot % 3] || ['Так', 'выглядят', 'ваши', 'субтитры'];
+    plainWords.forEach((el, i) => { el.textContent = example[i]; });
     if (ownText.querySelector('.pair-accent')) fitPair(ownText);
     replayAnimation(ownText);
     ownNote.textContent = settings.subtitle_position === 'auto'
       ? 'Пример текста. В режиме «Авто» бот уточнит положение по лицу при монтаже.'
       : 'Пример текста. Положение показано приблизительно: при монтаже бот учитывает лицо.';
+    if (settings.hook_mode === 'behind') {
+      ownNote.textContent += ' Здесь показано оформление хука. В готовом ролике слово будет за головой.';
+    }
   }
+
+  function renderOwnHook() {
+    const mode = settings.hook_mode;
+    ownHook.hidden = mode === 'off' || ownVideo.currentTime >= 2.8;
+    ownHook.textContent = (settings.hook_text.trim() || 'Монтаж').toLocaleUpperCase('ru');
+    ownHook.classList.toggle('material', mode === 'behind');
+    ownHook.dataset.material = settings.hook_material;
+    const span = Math.max(6, ownHook.textContent.length);
+    ownHook.style.setProperty('--hook-size', Math.max(10, Math.min(42, ownFrame.clientWidth * 1.15 / span)) + 'px');
+  }
+
+  function syncOwnCaption() {
+    if (ownFrame.hidden) return;
+    const slot = Math.floor(ownVideo.currentTime / 2);
+    if (slot !== liveCaptionSlot) {
+      liveCaptionSlot = slot;
+      renderOwnCaption();
+    }
+    renderOwnHook();
+  }
+
+  function renderHookOptions() {
+    hookMode.value = settings.hook_mode;
+    hookText.value = settings.hook_text;
+    hookMaterial.value = settings.hook_material;
+    document.getElementById('hookTextRow').hidden = settings.hook_mode === 'off';
+    document.getElementById('hookMaterialRow').hidden = settings.hook_mode !== 'behind';
+    document.getElementById('hookHint').hidden = settings.hook_mode === 'off';
+  }
+
+  hookMode.addEventListener('change', () => {
+    settings.hook = hookMode.value !== 'off';
+    setOption('hook_mode', hookMode.value);
+  });
+  hookText.addEventListener('input', () => setOption('hook_text', hookText.value));
+  hookMaterial.addEventListener('change', () => setOption('hook_material', hookMaterial.value));
+  renderHookOptions();
 
   function setSubtitleVideo(file) {
     ownVideo.pause();
@@ -1869,6 +1953,7 @@
     if (subtitleVideoUrl) URL.revokeObjectURL(subtitleVideoUrl);
     subtitleVideoUrl = file ? URL.createObjectURL(file) : undefined;
     ownFrame.hidden = true;
+    liveCaptionSlot = -1;
     ownPreview.hidden = !file;
     samplePreview.hidden = Boolean(file);
     previewPick.textContent = file ? 'Выбрать другое видео' : 'Примерить субтитры на своём видео';
@@ -1883,7 +1968,13 @@
     ownFrame.style.width = `min(100%, ${width}px)`;
     ownFrame.style.aspectRatio = `${ownVideo.videoWidth} / ${ownVideo.videoHeight}`;
     ownFrame.hidden = false;
-    renderOwnCaption();
+    syncOwnCaption();
+  });
+  ownVideo.addEventListener('timeupdate', syncOwnCaption);
+  ownVideo.addEventListener('seeked', syncOwnCaption);
+  ownVideo.addEventListener('play', () => {
+    liveCaptionSlot = -1;
+    syncOwnCaption();
   });
   ownVideo.addEventListener('error', () => {
     if (!subtitleVideoUrl) return;
@@ -2254,6 +2345,7 @@
   // Баланс под кнопкой и на значке в меню
   if (API_URL) {
     postJson('/upload/me', authBody()).then(me => {
+      hookMode.querySelector('[value="behind"]').disabled = me.hook_behind !== true;
       supportsPhotoInserts = me.photo_inserts === true;
       supportsPhotoStory = me.photo_story === true;
       supportsPhotoCues = me.photo_cues === true;
@@ -2355,27 +2447,38 @@
   (function () {
     const wrap = previewWrap;
     const bar = document.getElementById('miniBar');
-    // Копия примера 9:16, увеличенная до ширины экрана; по высоте — так, чтобы текст был в центре полоски
+    let miniCanvas;
+    function paintMiniVideo() {
+      if (miniCanvas && ownVideo.readyState >= 2) {
+        miniCanvas.getContext('2d').drawImage(ownVideo, 0, 0, miniCanvas.width, miniCanvas.height);
+      }
+    }
+
     function refreshMini() {
+      const full = !ownFrame.hidden;
+      bar.classList.toggle('full-preview', full);
+      document.body.classList.toggle('mini-video', full && bar.classList.contains('show'));
       if (!ownFrame.hidden) {
-        const k = bar.clientHeight / ownFrame.offsetHeight;
+        const k = Math.min(bar.clientHeight / ownFrame.offsetHeight, (bar.clientWidth - 16) / ownFrame.offsetWidth);
         const copy = document.createElement('div');
         copy.className = 'preview own-frame';
         copy.style.width = ownFrame.offsetWidth + 'px';
         copy.style.height = ownFrame.offsetHeight + 'px';
         copy.style.left = (bar.clientWidth - ownFrame.offsetWidth * k) / 2 + 'px';
         copy.style.transform = `scale(${k})`;
-        const frame = document.createElement('canvas');
-        frame.width = ownFrame.offsetWidth;
-        frame.height = ownFrame.offsetHeight;
-        if (ownVideo.readyState >= 2) frame.getContext('2d').drawImage(ownVideo, 0, 0, frame.width, frame.height);
+        miniCanvas = document.createElement('canvas');
+        miniCanvas.width = ownFrame.offsetWidth;
+        miniCanvas.height = ownFrame.offsetHeight;
+        const title = ownHook.cloneNode(true);
+        title.removeAttribute('id');
         const caption = ownText.cloneNode(true);
         caption.removeAttribute('id');
-        caption.classList.remove('anim');
-        copy.append(frame, caption);
+        copy.append(miniCanvas, title, caption);
         bar.replaceChildren(copy);
+        paintMiniVideo();
         return;
       }
+      miniCanvas = undefined;
       const src = document.getElementById('preview');
       const text = document.getElementById('previewText');
       const k = bar.clientWidth / src.offsetWidth;
@@ -2397,9 +2500,11 @@
         // сдвигает страницу, и по положению полоска мигала бы туда-сюда
         if (!bar.classList.contains('show')) threshold = wrap.offsetTop + wrap.offsetHeight - 90;
         const show = window.scrollY > threshold;
-        if (show && !bar.classList.contains('show')) refreshMini();
+        const wasVisible = bar.classList.contains('show');
         bar.classList.toggle('show', show);
         document.body.classList.toggle('mini-on', show);
+        if (show && !wasVisible) refreshMini();
+        if (!show) document.body.classList.remove('mini-video');
         ticking = false;
       });
     }
@@ -2410,12 +2515,40 @@
     const updateSettings = update;
     update = function () {
       updateSettings();
+      renderHookOptions();
       renderOwnCaption();
+      renderOwnHook();
       refreshVisibleMini();
     };
+    let lastSlot = -1;
+    function syncMiniVideo() {
+      if (!bar.classList.contains('show')) return;
+      if (!miniCanvas || lastSlot !== liveCaptionSlot) {
+        refreshMini();
+        lastSlot = liveCaptionSlot;
+      }
+      const title = bar.querySelector('.preview-hook');
+      if (title) title.hidden = ownHook.hidden;
+      paintMiniVideo();
+    }
+    let frameCallback;
+    function drawPlayingFrame() {
+      if (ownVideo.paused) return;
+      if (bar.classList.contains('show')) paintMiniVideo();
+      frameCallback = ownVideo.requestVideoFrameCallback(drawPlayingFrame);
+    }
+    if (ownVideo.requestVideoFrameCallback) {
+      ownVideo.addEventListener('play', () => {
+        frameCallback = ownVideo.requestVideoFrameCallback(drawPlayingFrame);
+      });
+      ownVideo.addEventListener('pause', () => {
+        if (frameCallback !== undefined) ownVideo.cancelVideoFrameCallback(frameCallback);
+      });
+    }
     ownVideo.addEventListener('loadeddata', refreshVisibleMini);
-    ownVideo.addEventListener('seeked', refreshVisibleMini);
-    ownVideo.addEventListener('timeupdate', refreshVisibleMini);
+    ownVideo.addEventListener('seeked', syncMiniVideo);
+    ownVideo.addEventListener('timeupdate', syncMiniVideo);
+    ownVideo.addEventListener('play', refreshVisibleMini);
     window.addEventListener('resize', refreshVisibleMini);
   })();
   // Стрелки и колёсико мыши для горизонтальных лент (на компьютере)
