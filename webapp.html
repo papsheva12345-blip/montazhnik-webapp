@@ -120,17 +120,29 @@
   .own-frame .preview-text { pointer-events: none; }
   .preview-hook {
     position: absolute; inset: 9% 5% auto; text-align: center; pointer-events: none;
-    color: #fff; font: 900 14px/1.1 'Montserrat', sans-serif;
-    text-shadow: 0 2px 6px #191226; overflow-wrap: anywhere;
+    color: #fff; font: 900 var(--hook-size, 14px)/1.1 'Montserrat', sans-serif;
+    text-shadow: 0 2px 6px #191226; white-space: nowrap;
   }
   .preview-hook.material {
     font-size: var(--hook-size, 30px); color: transparent;
     -webkit-background-clip: text; background-clip: text; text-shadow: none;
     filter: drop-shadow(0 3px 2px #1c102c);
-    background-image: linear-gradient(#fff3ff, #9e9dda 42%, #484178 60%, #f5e5ff);
+    background-image: linear-gradient(114deg, transparent 35%, #fff8 46%, transparent 52%),
+      linear-gradient(#32364e, #f5f8ff 22%, #a2b3d2 49%, #333658 51%, #7788a7 69%, #f5f7ff 91%, #586785);
   }
-  .preview-hook[data-material="plush"] { background-image: linear-gradient(#efdcfd, #bd88ed 42%, #694391 66%, #dbb3f6); }
-  .preview-hook[data-material="jelly"] { background-image: linear-gradient(#effcff, #7fe3ff 42%, #6871e7 65%, #e8faff); }
+  .preview-hook[data-material="plush"] {
+    background-image: radial-gradient(#fff9 15%, transparent 45%),
+      repeating-linear-gradient(64deg, #fff4 0 1px, transparent 1px 3px),
+      linear-gradient(#f5d2ff, #b784d3 55%, #754889);
+    background-size: 4px 3px, auto, auto;
+    filter: drop-shadow(0 1px 1.4px #c085df) drop-shadow(0 3px 4px #210c33);
+  }
+  .preview-hook[data-material="jelly"] {
+    background-image: radial-gradient(ellipse at 32% 28%, #fff9, transparent 38%),
+      linear-gradient(#7bcfe8, #e5ffff 19%, #8deaf2 27%, #318dbf 61%, #5345b6 85%, #acedf8);
+    filter: drop-shadow(0 1px 0 #83d6ef) drop-shadow(0 3px 2px #252755);
+    -webkit-text-stroke: .45px #a0ddef;
+  }
   .hook-menu { background: var(--card); padding: 14px; border-radius: 14px; }
   .hook-menu label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; font-size: 13px; }
   .hook-menu select, .hook-menu input {
@@ -482,7 +494,7 @@
     <button class="preview-pick" id="previewPick" type="button">Примерить субтитры на своём видео</button>
     <div id="ownPreview" hidden>
       <div class="preview own-frame" id="ownFrame" hidden>
-        <video id="ownVideo" aria-label="Ваше видео с примером субтитров" controls playsinline preload="metadata"></video>
+        <video id="ownVideo" aria-label="Ваше видео с примером субтитров" controls playsinline preload="auto"></video>
         <div class="preview-hook" id="ownHook" hidden></div>
         <div class="preview-text" id="ownText"></div>
       </div>
@@ -1558,6 +1570,8 @@
   const hookText = document.getElementById('hookText');
   const hookMaterial = document.getElementById('hookMaterial');
   let liveCaptionSlot = -1;
+  let liveCaptionHasHook = false;
+  const hookMeasure = document.createElement('canvas').getContext('2d');
   let uploading = false;
   let supportsPhotoInserts = false, supportsPhotoStory = false, supportsPhotoCues = false;
   let openPhotosAfterVideoSelection = false;
@@ -1850,6 +1864,11 @@
     const src = document.getElementById(landscape ? 'previewTextLand' : 'previewText');
     ownText.className = src.className.replace(/\banim\b/g, '').trim();
     ownText.style.cssText = src.style.cssText;
+    if (liveCaptionHasHook && settings.subtitle_position !== 'center') {
+      ownText.style.top = ownText.style.transform = '';
+      ownText.style.bottom = landscape ? '11.5%' : '19.3%';
+      if (!landscape) ownText.style.right = '15.9%';
+    }
     ownText.innerHTML = src.innerHTML;
     const plainWords = ownText.querySelectorAll('.plain-line > span');
     const example = [
@@ -1870,22 +1889,26 @@
 
   function renderOwnHook() {
     const mode = settings.hook_mode;
-    ownHook.hidden = mode === 'off' || ownVideo.currentTime >= 2.8;
+    ownHook.hidden = !liveCaptionHasHook;
     ownHook.textContent = (settings.hook_text.trim() || 'Монтаж').toLocaleUpperCase('ru');
     ownHook.classList.toggle('material', mode === 'behind');
     ownHook.dataset.material = settings.hook_material;
-    const span = Math.max(6, ownHook.textContent.length);
-    ownHook.style.setProperty('--hook-size', Math.max(10, Math.min(42, ownFrame.clientWidth * 1.15 / span)) + 'px');
+    const nominal = mode === 'behind' ? Math.min(60, ownFrame.clientWidth * .22) : 14;
+    hookMeasure.font = `900 ${nominal}px Montserrat, sans-serif`;
+    const textWidth = hookMeasure.measureText(ownHook.textContent).width;
+    const size = textWidth ? nominal * Math.min(1, ownFrame.clientWidth * .84 / textWidth) : nominal;
+    ownHook.style.setProperty('--hook-size', size + 'px');
   }
 
-  function syncOwnCaption() {
+  function syncOwnCaption(force = false) {
     if (ownFrame.hidden) return;
     const slot = Math.floor(ownVideo.currentTime / 2);
-    if (slot !== liveCaptionSlot) {
-      liveCaptionSlot = slot;
-      renderOwnCaption();
-    }
+    const hasHook = ownVideo.readyState >= 2 && settings.hook_mode !== 'off' && ownVideo.currentTime < 2.8;
+    if (!force && slot === liveCaptionSlot && hasHook === liveCaptionHasHook) return;
+    liveCaptionSlot = slot;
+    liveCaptionHasHook = hasHook;
     renderOwnHook();
+    renderOwnCaption();
   }
 
   function renderHookOptions() {
@@ -1929,8 +1952,9 @@
     ownFrame.hidden = false;
     syncOwnCaption();
   });
-  ownVideo.addEventListener('timeupdate', syncOwnCaption);
-  ownVideo.addEventListener('seeked', syncOwnCaption);
+  ownVideo.addEventListener('loadeddata', () => syncOwnCaption(true));
+  ownVideo.addEventListener('timeupdate', () => syncOwnCaption());
+  ownVideo.addEventListener('seeked', () => syncOwnCaption());
   ownVideo.addEventListener('play', () => {
     liveCaptionSlot = -1;
     syncOwnCaption();
@@ -2475,16 +2499,16 @@
     update = function () {
       updateSettings();
       renderHookOptions();
-      renderOwnCaption();
-      renderOwnHook();
+      syncOwnCaption(true);
       refreshVisibleMini();
     };
-    let lastSlot = -1;
+    let lastSlot = -1, lastHasHook;
     function syncMiniVideo() {
       if (!bar.classList.contains('show')) return;
-      if (!miniCanvas || lastSlot !== liveCaptionSlot) {
+      if (!miniCanvas || lastSlot !== liveCaptionSlot || lastHasHook !== liveCaptionHasHook) {
         refreshMini();
         lastSlot = liveCaptionSlot;
+        lastHasHook = liveCaptionHasHook;
       }
       const title = bar.querySelector('.preview-hook');
       if (title) title.hidden = ownHook.hidden;
@@ -2508,7 +2532,12 @@
     ownVideo.addEventListener('seeked', syncMiniVideo);
     ownVideo.addEventListener('timeupdate', syncMiniVideo);
     ownVideo.addEventListener('play', refreshVisibleMini);
-    window.addEventListener('resize', refreshVisibleMini);
+    function refreshPreviewSize() {
+      syncOwnCaption(true);
+      refreshVisibleMini();
+    }
+    window.addEventListener('resize', refreshPreviewSize);
+    document.fonts?.ready.then(refreshPreviewSize);
   })();
   // Стрелки и колёсико мыши для горизонтальных лент (на компьютере)
   document.querySelectorAll('.scroller, .swatches').forEach(list => {
