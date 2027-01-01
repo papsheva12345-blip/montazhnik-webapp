@@ -697,34 +697,15 @@
 
   <h2>Монтаж</h2>
 
-  <div class="block tile smart-dep">
-    <span class="label">Вырезать паузы</span>
-    <div class="options" data-group="pauses">
-      <div class="opt" data-value="off">Нет</div>
-      <div class="opt" data-value="soft">Мягко</div>
-      <div class="opt" data-value="normal">Средне</div>
-      <div class="opt" data-value="strong">Сильно</div>
-    </div>
-    <div class="hint" id="pausesHint"></div>
+  <div class="smart-row" id="smartRow">
+    <div class="smart-icon">✂️</div>
+    <b>Умная нарезка</b>
+    <button type="button" class="help" id="smartHelp" aria-label="Об умной нарезке">?</button>
+    <div class="switch" id="smartSwitch"><span></span></div>
   </div>
+  <div class="smart-hint" id="smartHintText" hidden>Включите, чтобы автоматически убрать лишние паузы, запинки, слова-паразиты и неудачные дубли. Бот оставит короткие естественные паузы и сохранит последний вариант повторённой фразы.
 
-  <div class="block tile smart-dep">
-    <span class="label">Убирать запинки и слова-паразиты</span>
-    <div class="options" data-group="remove_fillers">
-      <div class="opt" data-value="true">Да</div>
-      <div class="opt" data-value="false">Нет</div>
-    </div>
-    <div class="hint">«Э-э», «м-м», «ну», «короче», «как бы», повторы и оборванные слова.</div>
-  </div>
-
-  <div class="block tile smart-dep">
-    <span class="label">Убирать неудачные дубли</span>
-    <div class="options" data-group="remove_retakes">
-      <div class="opt" data-value="true">Да</div>
-      <div class="opt" data-value="false">Нет</div>
-    </div>
-    <div class="hint">Если фраза сказана несколько раз, оставлю последний вариант.</div>
-  </div>
+Если выключить нарезку, можно добавить субтитры и эффекты с сохранением исходной речи и тайминга.</div>
 
   <h2>Эффекты</h2>
 
@@ -981,16 +962,6 @@
     </div>
   </dialog>
 
-  <div class="smart-row" id="smartRow">
-    <div class="smart-icon">✂️</div>
-    <b>Умная нарезка</b>
-    <button type="button" class="help" id="smartHelp" aria-label="Об умной нарезке">?</button>
-    <div class="switch" id="smartSwitch"><span></span></div>
-  </div>
-  <div class="smart-hint" id="smartHintText" hidden>Включите, чтобы бот вырезал паузы, запинки и неудачные дубли и собрал ролик из лучших фрагментов.
-
-Выключите, если присылаете уже готовый, смонтированный ролик — монтаж и тайминг не тронем, только подчистим «эээ» и слова-паразиты из звука и субтитров.</div>
-
   <div class="sheet-bg" id="sheetBg"></div>
   <div class="sheet" id="sheet"><div class="grab"></div><div id="sheetExtra"></div>
     <img class="sheet-example" id="sheetExample" width="840" height="420" alt="" hidden><h3 id="sheetTitle"></h3><p id="sheetText"></p><div id="sheetDetails"></div>
@@ -1021,7 +992,6 @@
   const STORAGE_KEY = 'montazhnik_settings';
   const DEFAULTS = {
     smart_cut: true,
-    pauses: 'normal',
     font: 'arial',
     size: 'medium',
     subtitle_color: '#FAFAF8',
@@ -1032,8 +1002,6 @@
     style: 'plain',
     accent_color: '#4DA3FF',
     animation: 'dynamic',
-    remove_fillers: true,
-    remove_retakes: true,
     pair_outline: false,
     camera_intro: true,
     camera_motion: true,
@@ -1096,13 +1064,6 @@
   };
   const SIZE_PX = { small: 9, medium: 11, large: 14 };
   const OUTLINE_PX = { none: 0, thin: 0.6, thick: 1.4 };
-  const PAUSE_HINTS = {
-    off: 'Паузы останутся как есть.',
-    soft: 'Убираю только длинные паузы — больше секунды.',
-    normal: 'Убираю паузы длиннее полсекунды.',
-    strong: 'Убираю почти все паузы — динамичный ролик.'
-  };
-
   // Восстанавливаем прошлые настройки, если они сохранены на этом телефоне
   let settings = { ...DEFAULTS };
   try {
@@ -1111,6 +1072,9 @@
     // Плашка-список: раньше было «Да» — теперь это «Таблетки»
     if (saved.checklist === true) saved.checklist = 'pills';
     delete saved.rhythm;
+    delete saved.pauses;
+    delete saved.remove_fillers;
+    delete saved.remove_retakes;
     settings = { ...DEFAULTS, ...saved };
     if (!saved.hook_mode && saved.hook === true) settings.hook_mode = 'plain';
   } catch (e) {}
@@ -1364,9 +1328,6 @@
   }
 
   let update = function () {
-    // Без умной нарезки паузы и дубли не трогаем — эти плитки прячем
-    document.querySelectorAll('.smart-dep').forEach(t => { t.style.display = settings.smart_cut !== false ? '' : 'none'; });
-    document.getElementById('pausesHint').textContent = PAUSE_HINTS[settings.pauses];
     const isPair = Boolean(PAIR_STYLES[settings.style]);
     const isKinetic = settings.style === 'kinetic';
     const isPoster = settings.style === 'poster';
@@ -1434,8 +1395,6 @@
     size: { file: 'size.webp', alt: 'Одни и те же субтитры в трёх размерах.' },
     subtitle_position: { file: 'subtitle-position.webp', alt: 'Субтитры в верхней, центральной и нижней частях кадра.' },
     pauses: { file: 'pauses.webp', alt: 'Промежуток тишины между фразами убран со шкалы.' },
-    remove_fillers: { file: 'remove-fillers.webp', alt: 'Из фразы «Я, э-э, ну, снимаю ролик» убраны запинки.' },
-    remove_retakes: { file: 'remove-retakes.webp', alt: 'Из трёх дублей на шкале остался последний.' },
     smart_cut: { file: 'smart-cut.webp', alt: 'На шкале осталась готовая фраза после удаления дубля, паузы и запинки.' },
     camera_intro: { file: 'camera-intro.webp', alt: 'В начале видео лицо постепенно становится крупнее в кадре.' },
     camera_motion: { file: 'camera-motion.webp', alt: 'Последовательность из обычного, приближённого и отдалённого кадра.' },
